@@ -5,7 +5,11 @@
 （黑色窗口别关，关了网页就停了。第一次运行 Windows 可能问是否允许网络访问，选“允许”，平板才能连过来看。）
 打开后点一下屏幕开始（浏览器要求点击后才能发声）。
 
-【平板看画面】
+【平板（推荐）】
+平板浏览器打开 https://e07777088.github.io/piano-practice/ ，菜单里选“添加到桌面/主屏幕”。
+联网打开过一次后，没网也能用（适合学校）。有新版本时，联网打开会在后台更新，再打开一次就是新版。
+
+【平板看电脑上的版本】
 同一个 Wi-Fi 下，平板浏览器输入黑色窗口里显示的 http://192.168.x.x:8000 。
 这种地址可以看、可以听示范、可以点屏幕琴键，但以后的麦克风功能要在 localhost 或正式网址下才能用。
 
@@ -39,3 +43,5 @@ songs/                曲谱 JSON（index.json 是曲目列表）
 tools/xml2json.py     把 MusicXML 转成曲谱 JSON：python tools/xml2json.py 输入.musicxml songs/新曲.json "曲名"
 tools/xml2svg.py      把 MusicXML 转成琴谱条用的 SVG（需要 pip install verovio）
 serve.py / 启动.bat   本地小服务器（只用 Python 自带功能）
+sw.js                 离线缓存（由 tools/make_sw.py 生成，改了文件推送前运行一次）
+manifest.webmanifest  “添加到桌面”用的应用信息

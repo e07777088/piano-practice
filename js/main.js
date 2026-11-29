@@ -57,3 +57,8 @@ async function boot() {
   requestAnimationFrame(frame);
 }
 boot().catch(report);
+
+// 离线缓存：只在正式网址（https）上启用；电脑本地 localhost 调试时不缓存，改了文件刷新就能看到
+if ('serviceWorker' in navigator && location.protocol === 'https:') {
+  navigator.serviceWorker.register('sw.js').catch(e => console.warn('离线缓存注册失败', e));
+}

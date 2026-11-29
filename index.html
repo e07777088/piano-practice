@@ -22,6 +22,7 @@
   </span>
   <label class="grp tog"><input id="wait" type="checkbox">等待模式</label>
   <label class="grp tog"><input id="metro" type="checkbox">节拍器</label>
+  <button id="micBtn" title="用麦克风听你弹">🎤 麦克风</button><span id="micLevel" class="meter" hidden><i></i></span>
   <button id="more" title="更多设置">⚙</button>
   <span id="inputPill" class="pill">输入：触屏 / 键盘</span>
 </header>
@@ -34,8 +35,9 @@
   <label class="tog"><input id="metroSub" type="checkbox">节拍器打出每个八分音符</label>
   <label>节拍器音量 <input id="metroVol" type="range" min="0" max="100" step="5"></label>
   <label class="tog"><input id="scoreOn" type="checkbox">显示琴谱</label>
+  <button id="recalib">重新校准麦克风</button>
   <label>琴谱高度 <input id="scoreH" type="range" min="100" max="260" step="10"></label>
-  <p class="hint">电脑键盘弹奏：Z S X D C V G B H N J M = C3–B3，Q 2 W 3 E R 5 T 6 Y 7 U = C4–B4，I 9 O 0 P = C5–E5；[ ] 整体移八度。<br>空格 播放/暂停，Home 回起点，← → 前后一小节。琴谱条：左右滑动翻看，轻点小节跳过去。</p>
+  <p class="hint">电脑键盘弹奏：Z S X D C V G B H N J M = C3–B3，Q 2 W 3 E R 5 T 6 Y 7 U = C4–B4，I 9 O 0 P = C5–E5；[ ] 整体移八度。<br>空格 播放/暂停，Home 回起点，← → 前后一小节。琴谱条：左右滑动翻看，轻点小节跳过去。<br>麦克风：弹中=绿，偏轻=黄，偏响=紫（和你自己整体比），漏掉=红框。左边黄色条是目标力度。</p>
 </div>
 <section id="score">
   <div class="inner"><div class="hilite"></div><div class="cursor"></div></div>
@@ -43,6 +45,11 @@
 </section>
 <main id="stage"><canvas id="cv"></canvas></main>
 <div id="start"><div><h1>钢琴练习</h1><p>点一下开始（平板需要点击后才能发声）</p></div></div>
+<div id="micCalib" class="modal" hidden><div><h2>麦克风校准</h2><p id="calibMsg"></p><p id="calibCount" class="big"></p>
+  <p class="hint">平板放在琴谱架上，离琴 30–50 厘米。校准结果会记住，换琴或换位置后可以在 ⚙ 里重新校准。</p>
+  <button id="calibSkip">跳过（用默认值）</button></div></div>
+<div id="report" class="modal" hidden><div><h2>这一遍的小结</h2><div id="reportBody"></div>
+  <div class="row"><button id="repLoop">循环错最多的小节</button><button id="repPlay">▶ 听我的录音</button><button id="repClose" class="big">继续</button></div></div></div>
 <div id="err" hidden></div>
 <script type="module" src="js/main.js"></script>
 </body>

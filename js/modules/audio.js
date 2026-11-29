@@ -16,8 +16,10 @@ async function loadSamples() {
   await Promise.all(jobs);
 }
 
+const recent = [];          // 网页自己发出的音 {p, at}，给麦克风排除用
 function voice(p, vel, when = 0) {
   if (!ctx) return null;
+  recent.push({ p, at: ctx.currentTime }); if (recent.length > 64) recent.shift();
   const at = Math.max(ctx.currentTime, when || ctx.currentTime);
   const g = ctx.createGain();
   const amp = Math.pow(vel / 127, 1.5) * 2.2;
@@ -64,6 +66,9 @@ const mod = {
     }
     if (ctx.state !== 'running') await ctx.resume().catch(() => {});
   },
+  context() { return ctx; },
+  // 最近 sec 秒内网页自己发出过的音高
+  playedRecently(sec = 0.4) { const t = ctx ? ctx.currentTime : 0; return recent.filter(r => t - r.at < sec).map(r => r.p); },
   // 节拍器的“嗒”声：level 2=重拍 1=拍 0=细分
   click(level) {
     if (!ctx || ctx.state !== 'running') return;

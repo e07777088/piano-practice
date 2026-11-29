@@ -1,12 +1,13 @@
 // 判定与等待子系统：
-//  - 判定：你按下的键如果对上了练习手附近的音符，就标记为“弹中”（画面上变绿）
+//  - 判定：你按下的键如果对上了练习手附近的音符，就标记为“弹中”（画面上变绿）；麦克风来的还会记下力度
+//  - 漏音：开着麦克风且不在等待模式时，音符过了判定线还没弹到 = 漏音（红框）
 //  - 等待模式：走到下一组该弹的音时停住，直到这一组音都弹到了才继续
-// 输入来自 input 子系统的 'input:on' 事件（触屏、电脑键盘，以后的麦克风 / MIDI 都一样）。
+// 输入来自 input 子系统的 'input:on' 事件（触屏、电脑键盘、麦克风都一样）。
 import { lowerBound } from './song.js';
 
 const GROUP_GAP = 0.04;     // 相差 40ms 以内的音算同一组（和弦）
 const EARLY = 0.35;         // 提前多少秒（原速）按下也算
-const LATE = 0.25;          // 非等待模式下，晚多少秒按下还算弹中
+const LATE = 0.3;           // 非等待模式下，晚多少秒按下还算弹中
 let app;
 
 const mod = {
@@ -14,6 +15,8 @@ const mod = {
   groups: [],          // [{t, notes:[note], pitches:Set}] 只含练习手、不含倚音
   gi: 0,               // 下一组的下标
   hit: new Set(),      // 弹中的音符下标 note.i
+  missed: new Set(),   // 漏掉的音符下标
+  vel: new Map(),      // 麦克风测到的力度 note.i -> 0-127
   holding: false,      // 正在等你弹
   init(a) {
     app = a;
@@ -36,16 +39,29 @@ const mod = {
   },
   resync(t) {
     this.gi = lowerBound(this.groups, t - 1e-4);
-    for (const i of [...this.hit]) { const n = app.mod.song.cur.notes[i]; if (!n || n.t >= t - 1e-4) this.hit.delete(i); }
+    const notes = app.mod.song.cur.notes;
+    for (const set of [this.hit, this.missed]) for (const i of [...set]) { const n = notes[i]; if (!n || n.t >= t - 1e-4) set.delete(i); }
+    for (const i of [...this.vel.keys()]) { const n = notes[i]; if (!n || n.t >= t - 1e-4) this.vel.delete(i); }
     this.holding = false;
   },
   done(g) { return g.notes.every(n => this.hit.has(n.i)); },
   current() { return this.groups[this.gi]; },
+  // 现在可能要弹的音高（给麦克风用）：当前组和后面两组
+  expectedPitches() {
+    const out = [];
+    for (let k = this.gi; k < Math.min(this.groups.length, this.gi + 3); k++) out.push(...this.groups[k].pitches);
+    return out;
+  },
   limit(t, nt) {
-    // 越过的组：非等待模式直接跳过；等待模式在组前停住
     let g = this.groups[this.gi];
     const start = app.mod.clock.rangeStart() - 1e-3;   // 起始小节之前（预备拍里）的音不用弹
-    while (g && (this.done(g) || g.t < start || (!app.settings.wait && nt > g.t + LATE))) g = this.groups[++this.gi];
+    const judging = app.mod.mic?.on;
+    while (g && (this.done(g) || g.t < start || (!app.settings.wait && nt > g.t + LATE))) {
+      if (judging && !app.settings.wait && g.t >= start && !this.done(g)) {
+        for (const n of g.notes) if (!this.hit.has(n.i)) { this.missed.add(n.i); app.bus.emit('judge:missed', n); }
+      }
+      g = this.groups[++this.gi];
+    }
     if (app.settings.wait && g && nt >= g.t - 0.001) {
       this.holding = true;
       return Math.max(t, g.t - 0.001);
@@ -53,17 +69,24 @@ const mod = {
     this.holding = false;
     return nt;
   },
-  onInput({ p }) {
-    const t = app.mod.clock.t;
-    // 在当前组及后面一两组里找一个音高相同、还没弹中的音
-    for (let k = this.gi; k < Math.min(this.groups.length, this.gi + 3); k++) {
+  onInput({ p, vel, src, lag = 0 }) {
+    const t = app.mod.clock.t - (app.mod.clock.playing && !this.holding ? lag * app.settings.speed : 0);
+    // 等待模式：找最早的一组；普通模式：找时间最接近的一组
+    let best = null;
+    for (let k = this.gi; k < Math.min(this.groups.length, this.gi + 4); k++) {
       const g = this.groups[k];
       if (g.t - t > EARLY) break;
       if (k > this.gi && !this.done(this.groups[this.gi]) && app.settings.wait) break;
       const n = g.notes.find(n => n.p === p && !this.hit.has(n.i));
-      if (n) {
+      if (n && (!best || (!app.settings.wait && Math.abs(g.t - t) < Math.abs(best.g.t - t)))) best = { g, k, n };
+      if (best && app.settings.wait) break;
+    }
+    if (best) {
+      const { g, k, n } = best;
+      {
         this.hit.add(n.i);
-        app.bus.emit('judge:hit', n);
+        if (src === 'mic') this.vel.set(n.i, vel);
+        app.bus.emit('judge:hit', { ...n, measured: src === 'mic' ? vel : null });
         if (this.done(g) && k === this.gi) { this.gi++; this.holding = false; }
         return;
       }

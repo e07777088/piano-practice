@@ -21,9 +21,9 @@ const mod = {
     this.bindTouch();
     this.bindKeys();
   },
-  noteOn(p, vel = 80, src = 'touch', sound = true) {
+  noteOn(p, vel = 80, src = 'touch', sound = true, lag = 0) {
     this.held.set(p, src);
-    app.bus.emit('input:on', { p, vel, src, sound });
+    app.bus.emit('input:on', { p, vel, src, sound, lag });   // lag: 这个音实际是多少秒前弹的
   },
   noteOff(p, src = 'touch') {
     if (this.held.get(p) !== src) return;

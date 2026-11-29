@@ -6,7 +6,7 @@ const COLORS = {
   R: { main: '#4aa3ff', dim: 'rgba(74,163,255,0.22)', key: '#7fc0ff', keyDim: '#c9e3ff' },
   L: { main: '#ffa040', dim: 'rgba(255,160,64,0.22)', key: '#ffbf7f', keyDim: '#ffe3c6' },
 };
-const HIT = '#43d17a', MISS = '#ff4d5e', PENDING = '#ffe066';
+const HIT = '#43d17a', MISS = '#ff4d5e', PENDING = '#ffe066', SOFT = '#e8c547', LOUD = '#b36bff';
 let app, cv, g, W = 0, H = 0, dpr = 1;
 let lo = 33, hi = 96, whites = [], ww = 10, bw = 6, kbH = 120, hitY = 0;
 const keyX = new Map();          // pitch -> {x, w, black}
@@ -77,8 +77,26 @@ const mod = {
     g.strokeStyle = 'rgba(255,255,255,0.05)'; g.lineWidth = 1;
     for (const p of whites) if (p % 12 === 0 || p % 12 === 5) { const x = keyX.get(p).x + 0.5; g.beginPath(); g.moveTo(x, 0); g.lineTo(x, hitY); g.stroke(); }
 
-    // 小节线
     const tTop = t + S.fall, tBot = t - kbH / pps;
+    // 左边的目标力度曲线（越宽越强），旁边标 p / mp / mf / f
+    const DYN = lv => lv < 50 ? 'p' : lv < 64 ? 'mp' : lv < 80 ? 'mf' : lv < 95 ? 'f' : 'ff';
+    for (let bi = 0; bi < song.bars.length; bi++) {
+      const b = song.bars[bi]; if (b.lv == null) continue;
+      const tEnd = bi + 1 < song.bars.length ? song.bars[bi + 1].t : song.duration;
+      if (tEnd < tBot || b.t > tTop) continue;
+      const y0 = Math.max(0, yOf(tEnd)), y1 = Math.min(hitY, yOf(b.t));
+      if (y1 <= y0) continue;
+      const w = Math.max(2, (b.lv - 30) * 0.5);
+      g.fillStyle = 'rgba(255,224,102,0.22)'; g.fillRect(0, y0, w, y1 - y0);
+      g.fillStyle = 'rgba(255,224,102,0.8)'; g.fillRect(w - 2, y0, 2, y1 - y0);
+      const prev = song.bars[bi - 1];
+      if (!prev || DYN(prev.lv) !== DYN(b.lv)) {
+        g.font = 'italic bold 13px Georgia, serif'; g.textBaseline = 'bottom';
+        g.fillText(DYN(b.lv), w + 4, Math.min(hitY, yOf(b.t)) - 16);
+      }
+    }
+
+    // 小节线
     g.font = '12px system-ui, sans-serif'; g.textBaseline = 'bottom';
     for (const b of song.bars) {
       if (b.t < tBot || b.t > tTop) continue;
@@ -88,7 +106,7 @@ const mod = {
       g.strokeStyle = inRange ? 'rgba(255,255,255,0.16)' : 'rgba(255,255,255,0.06)';
       g.beginPath(); g.moveTo(0, y); g.lineTo(W, y); g.stroke();
       g.fillStyle = inRange ? '#9aa3b8' : '#4a5060';
-      g.fillText(b.n, 4, y - 2);
+      g.fillText(b.n, b.lv != null ? Math.max(4, (b.lv - 30) * 0.5 + 4) : 4, y - 2);
     }
 
     // 音符
@@ -109,16 +127,19 @@ const mod = {
       const top = Math.max(-10, y0), bot = Math.min(hitY, y1);
       if (bot <= top) continue;
       const pad = k.black ? 0.5 : 2, x = k.x + pad, w = k.w - pad * 2;
-      const isHit = wait.hit.has(n.i);
+      const isHit = wait.hit.has(n.i), isMissed = wait.missed.has(n.i);
+      let hitColor = HIT;
+      if (isHit && app.mod.report) { const d = app.mod.report.devOf(n.i); if (d != null) hitColor = d < -12 ? SOFT : d > 12 ? LOUD : HIT; }
       rr(x, top, w, Math.max(4, bot - top), Math.min(6, w / 3));
       if (!practiced) {
         g.fillStyle = c.dim; g.fill();
         g.strokeStyle = c.main; g.globalAlpha = 0.45; g.lineWidth = 1; g.stroke(); g.globalAlpha = 1;
       } else {
-        g.fillStyle = isHit ? HIT : c.main;
-        if (n.g) g.globalAlpha = 0.6;
+        g.fillStyle = isHit ? hitColor : c.main;
+        g.globalAlpha = n.g ? 0.6 : 0.45 + 0.55 * Math.max(0, Math.min(1, (n.v - 35) / 60));   // 越强越亮
         g.fill(); g.globalAlpha = 1;
         if (n.m) { g.strokeStyle = 'rgba(255,255,255,0.85)'; g.lineWidth = 2; g.stroke(); }
+        if (isMissed) { g.strokeStyle = MISS; g.lineWidth = 3; g.stroke(); }
         if (pend && pend.notes.includes(n) && !isHit) { g.strokeStyle = PENDING; g.lineWidth = 3; g.stroke(); }
       }
       // 音符文字（简谱 / 音名）

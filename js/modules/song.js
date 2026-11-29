@@ -43,18 +43,23 @@ const mod = {
     const bars = this.cur.bars; let i = lowerBound(bars, t + 1e-6) - 1;
     return bars[Math.max(0, i)];
   },
+  // mode: 'jianpu' 数字按绝对音（C=1, D=2 …，中央 C 那一组不加点）
+  //       'movable' 首调简谱（1 = 当前调的主音，如 1=bA）
+  //       'name' 音名   'none' 不显示
+  tonic(n, mode) {
+    if (mode !== 'movable') return 0;
+    const bar = this.cur.byBar.get(n.b) || this.cur.bars[0];
+    return ((bar.fifths * 7) % 12 + 12) % 12;
+  },
   label(n, mode) {
     if (mode === 'none') return '';
     const bar = this.cur.byBar.get(n.b) || this.cur.bars[0];
     if (mode === 'name') return (bar.fifths > 0 ? SHARPS : FLATS)[n.p % 12] + (Math.floor(n.p / 12) - 1);
-    const tonic = ((bar.fifths * 7) % 12 + 12) % 12;
-    return JIANPU[(n.p - tonic + 12) % 12];
+    return JIANPU[(n.p - this.tonic(n, mode) + 12) % 12];
   },
   // 简谱高低八度：返回 -2..2（正数=上加点，负数=下加点）
-  jianpuOctave(n) {
-    const bar = this.cur.byBar.get(n.b) || this.cur.bars[0];
-    const tonic = ((bar.fifths * 7) % 12 + 12) % 12;
-    const base = 60 + tonic;   // 中音区的 1 = 第 4 组里的主音（如 1=bA 时为 Ab4）
+  jianpuOctave(n, mode) {
+    const base = 60 + this.tonic(n, mode);   // 不加点的那一组从这里开始（绝对音时是中央 C）
     return Math.floor((n.p - base) / 12);
   },
 };

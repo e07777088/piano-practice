@@ -131,8 +131,8 @@ const mod = {
         g.fillStyle = '#0b1220';
         const ty = Math.min(bot - fs * 0.75, hitY - fs * 0.75);
         g.fillText(lab, x + w / 2, ty);
-        if (S.labels === 'jianpu') {
-          const o = Math.max(-2, Math.min(2, app.mod.song.jianpuOctave(n)));
+        if (S.labels === 'jianpu' || S.labels === 'movable') {
+          const o = Math.max(-2, Math.min(2, app.mod.song.jianpuOctave(n, S.labels)));
           for (let d = 0; d < Math.abs(o); d++) {
             const dy = o > 0 ? -fs * 0.72 - d * 4 : fs * 0.6 + d * 4;
             g.beginPath(); g.arc(x + w / 2, ty + dy, 1.8, 0, 7); g.fill();

@@ -27,6 +27,7 @@ const mod = {
     src = app.mod.mic.source();
     proc = ctx.createScriptProcessor(4096, 1, 1);
     sink = ctx.createGain(); sink.gain.value = 0;          // 处理节点必须接到输出才会运行，用 0 音量接上
+    if (take?.url) URL.revokeObjectURL(take.url);
     chunks = []; len = 0; take = null; t0 = performance.now();
     this.bars = [app.settings.barA, app.settings.barB];
     proc.onaudioprocess = e => {
@@ -49,7 +50,8 @@ const mod = {
     if (len > sr * 0.5) {
       const data = new Int16Array(len); let o = 0;
       for (const c of chunks) { data.set(c, o); o += c.length; }
-      take = { data, sr, bars: this.bars };
+      let peak = 0; for (let i = 0; i < data.length; i++) { const a = Math.abs(data[i]); if (a > peak) peak = a; }
+      take = { data, sr, bars: this.bars, sec: len / sr, peakDb: 20 * Math.log10(peak / 0x7fff + 1e-9) };
     }
     chunks = [];
     app.bus.emit('recorder:state', take ? 'ready' : 'idle');
@@ -57,25 +59,34 @@ const mod = {
   toggle() { return this.recording ? this.stop() : this.start(); },
   has() { return !!take; },
   playing() { return !!player; },
-  play() {
+  info() { return take && { sec: take.sec, peakDb: take.peakDb }; },
+  fileName() { return `piano_bar${take.bars[0]}-${take.bars[1]}_${new Date().toISOString().slice(0, 16).replace(/[-:T]/g, '')}.wav`; },
+  wavUrl() { if (!take.url) take.url = URL.createObjectURL(encodeWav(take.data, take.sr)); return take.url; },
+  // 回放：用普通的 <audio> 播放 WAV（各浏览器都支持），失败时把原因告诉界面
+  async play() {
     if (!take) return;
     app.mod.clock.pause(); this.stopPlay();
-    const ctx = app.mod.audio.context();
-    const b = ctx.createBuffer(1, take.data.length, take.sr), ch = b.getChannelData(0);
-    for (let i = 0; i < take.data.length; i++) ch[i] = take.data[i] / 0x7fff;
-    player = ctx.createBufferSource(); player.buffer = b; player.connect(ctx.destination);
+    player = new Audio(this.wavUrl());
     player.onended = () => { player = null; app.bus.emit('recorder:state', 'ready'); };
-    player.start();
     app.bus.emit('recorder:state', 'playing');
+    try { await player.play(); }
+    catch (e) { player = null; app.bus.emit('recorder:state', 'ready'); throw e; }
   },
-  stopPlay() { if (player) { player.onended = null; try { player.stop(); } catch (e) {} player = null; app.bus.emit('recorder:state', take ? 'ready' : 'idle'); } },
-  download() {
-    if (!take) return;
+  stopPlay() { if (player) { player.onended = null; try { player.pause(); } catch (e) {} player = null; app.bus.emit('recorder:state', take ? 'ready' : 'idle'); } },
+  // 保存：优先用系统的“分享/保存”面板（平板上添加到桌面的网页常常不弹下载），不支持时再用普通下载
+  async download() {
+    if (!take) return 'none';
+    const name = this.fileName();
+    const blob = encodeWav(take.data, take.sr);
+    const file = new File([blob], name, { type: 'audio/wav' });
+    if (navigator.canShare && navigator.canShare({ files: [file] })) {
+      try { await navigator.share({ files: [file], title: name }); return 'shared'; }
+      catch (e) { if (e.name === 'AbortError') return 'cancel'; }
+    }
     const a = document.createElement('a');
-    a.href = URL.createObjectURL(encodeWav(take.data, take.sr));
-    a.download = `piano_bar${take.bars[0]}-${take.bars[1]}_${new Date().toISOString().slice(0, 16).replace(/[-:T]/g, '')}.wav`;
+    a.href = this.wavUrl(); a.download = name;
     document.body.appendChild(a); a.click(); a.remove();
-    setTimeout(() => URL.revokeObjectURL(a.href), 10000);
+    return 'download';
   },
 };
 export default mod;

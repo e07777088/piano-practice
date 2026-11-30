@@ -63,12 +63,26 @@ const mod = {
     // 录音（和识别分开）
     const recBtn = $('recBtn'), recPlay = $('recPlay'), recSave = $('recSave'), R = app.mod.recorder;
     recBtn.onclick = async () => { try { await R.toggle(); } catch (e) { this.toast('麦克风打不开：' + (e.message || e), 4000); } };
-    recPlay.onclick = () => R.playing() ? R.stopPlay() : R.play();
-    recSave.onclick = () => R.download();
+    recPlay.onclick = async () => {
+      if (R.playing()) return R.stopPlay();
+      try { await R.play(); } catch (e) { this.toast('回放失败：' + (e.message || e.name || e), 5000); }
+    };
+    recSave.onclick = async () => {
+      try {
+        const r = await R.download();
+        if (r === 'download') this.toast('已下载：' + R.fileName() + '（在浏览器的“下载”里）', 4000);
+      } catch (e) { this.toast('保存失败：' + (e.message || e.name || e), 5000); }
+    };
     app.bus.on('recorder:state', st => {
       recBtn.classList.toggle('on', st === 'rec');
       recPlay.hidden = recSave.hidden = !R.has() || st === 'rec';
       recPlay.textContent = st === 'playing' ? '■' : '▶';
+      if (st === 'ready' && !R.playing() && this._lastRecState === 'rec') {
+        const i = R.info();
+        this.toast(`录好了：${Math.floor(i.sec / 60)}:${String(Math.round(i.sec % 60)).padStart(2, '0')}，最大音量 ${Math.round(i.peakDb)} dB${i.peakDb < -45 ? '（几乎没录到声音，检查麦克风权限）' : ''}`, 4000);
+      }
+      if (st === 'idle' && this._lastRecState === 'rec') this.toast('录音太短或没有录到声音', 4000);
+      this._lastRecState = st;
     });
     const tickRec = () => { recBtn.textContent = R.recording ? `⏹ ${Math.floor(R.elapsed() / 60)}:${String(Math.floor(R.elapsed() % 60)).padStart(2, '0')}` : '⏺ 录音'; requestAnimationFrame(tickRec); };
     tickRec();

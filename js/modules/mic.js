@@ -7,14 +7,17 @@ const HARM = [1, 2, 3, 4, 5, 6];
 const LAG = 0.2;                // 从按下到识别出来大约的延迟（秒，真实时间）：分析窗口 + 测力度的 90ms
 const RISE_DB = 6, ABOVE_NOISE_DB = 12, REFRACTORY = 0.18;
 let app, ctx, stream, analyser, buf, srcNode;
+// 八度和弦的低音：高八度的音会盖住它的偶数泛音，只能靠它独有的奇数泛音（3、5、7 倍频）判断
+const ODD = [1, 3, 5, 7];
+const oddHist = new Map();
 const hist = new Map();           // pitch -> 最近几帧的显著度 dB
 const lastOn = new Map();
 let noise = null, ref = null;     // 校准结果
 
-function salience(p, sr, N) {
+function salience(p, sr, N, harm = HARM) {
   const f0 = 440 * Math.pow(2, (p - 69) / 12);
   let s = 0;
-  for (const h of HARM) {
+  for (const h of harm) {
     const f = f0 * h; if (f > sr / 2 - 100) break;
     const c = f * N / sr, w = Math.max(0.6, c * 0.017);       // 约 ±0.3 个半音
     let m = 0;
@@ -129,6 +132,11 @@ const mod = {
       if (now - (lastOn.get(p) || 0) < REFRACTORY) continue;
       onsets.push(p);
     }
+    for (const q of expected) {
+      if (q < LO || q > HI) continue;
+      const h = oddHist.get(q) || [];
+      h.push(salience(q, sr, N, ODD)); if (h.length > 8) h.shift(); oddHist.set(q, h);
+    }
     // 正在测力度的起音：起音后 ~100ms 内取最大值作为力度
     for (const [p, o] of this.pending) {
       o.peak = Math.max(o.peak, sal.get(p));
@@ -157,6 +165,17 @@ const mod = {
       if (![...expected].some(q => Math.abs(q - p) <= 2)) continue;
       lastOn.set(p, now);
       this.pending.set(p, { at: now, peak: sal.get(p) });
+    }
+    // 八度和弦：上面的音识别到了，下面的音如果“奇数泛音”也同时变响，就算弹了
+    for (const q of expected) {
+      const up = [12, 24].map(d => q + d).find(u => expected.has(u) && (set.has(u) || (this.pending.has(u) && now - this.pending.get(u).at < 0.12)));
+      if (up == null || set.has(q) || this.pending.has(q) || now - (lastOn.get(q) || 0) < REFRACTORY) continue;
+      const h = oddHist.get(q) || [];
+      const o = salience(q, sr, N, ODD);
+      if (h.length && o - Math.min(...h) >= 3) {
+        lastOn.set(q, now);
+        this.pending.set(q, { at: now, peak: sal.get(q) });
+      }
     }
   },
   emit(p, peak) {

@@ -3,7 +3,7 @@ const KEY = 'piano-practice-settings-v1';
 const DEFAULTS = {
   song: 'yuandai',
   barA: 1, barB: 999, loop: true,
-  speed: 0.6,          // 0.3 ~ 1.0
+  speed: 0.6,          // 0.1 ~ 1.0
   hand: 'both',        // 'R' | 'L' | 'both'  练习哪只手
   wait: false,         // 等待模式
   demo: true,          // 播放练习手的示范声音（等待模式下自动关闭示范）

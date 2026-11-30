@@ -15,14 +15,16 @@
   <button id="play" class="big" title="播放/暂停 (空格)">▶</button>
   <button id="restart" title="回到起始小节 (Home)">⏮</button>
   <label class="grp">小节 <input id="barA" type="number" min="1" value="1"> – <input id="barB" type="number" min="1" value="1">
-    <input id="loop" type="checkbox" checked title="循环"><span class="hint">循环</span></label>
+    <input id="loop" type="checkbox" checked title="循环">循环</label>
   <label class="grp">速度 <input id="speed" type="range" min="10" max="100" step="5"><b id="speedVal"></b></label>
   <span class="grp seg" id="hand">
     <button data-v="R">右手</button><button data-v="both">双手</button><button data-v="L">左手</button>
   </span>
-  <label class="grp tog"><input id="wait" type="checkbox">等待模式</label>
-  <label class="grp tog"><input id="metro" type="checkbox">节拍器</label>
-  <button id="micBtn" title="用麦克风听你弹">🎤 麦克风</button><span id="micLevel" class="meter" hidden><i></i></span>
+  <label class="grp tog"><input id="wait" type="checkbox">等待</label>
+  <label class="grp tog"><input id="metro" type="checkbox">节拍</label>
+  <button id="micBtn" title="用麦克风识别你弹的音（只分析，不录音）">🎤 识别</button><span id="micLevel" class="meter" hidden><i></i></span>
+  <button id="recBtn" title="录音：点一下开始，再点一下停止">⏺ 录音</button><button id="recPlay" hidden title="回放录音">▶</button><button id="recSave" hidden title="下载录音（WAV）">⬇</button>
+  <button id="muteBtn" title="网页钢琴声 开/关">🔊</button>
   <button id="more" title="更多设置">⚙</button>
   <span id="inputPill" class="pill">输入：触屏 / 键盘</span>
 </header>
@@ -49,7 +51,7 @@
   <p class="hint">平板放在琴谱架上，离琴 30–50 厘米。校准结果会记住，换琴或换位置后可以在 ⚙ 里重新校准。</p>
   <button id="calibSkip">跳过（用默认值）</button></div></div>
 <div id="report" class="modal" hidden><div><h2>这一遍的小结</h2><div id="reportBody"></div>
-  <div class="row"><button id="repLoop">循环错最多的小节</button><button id="repPlay">▶ 听我的录音</button><button id="repSave">⬇ 下载录音</button><button id="repClose" class="big">继续</button></div></div></div>
+  <div class="row"><button id="repLoop">循环错最多的小节</button><button id="repClose" class="big">继续</button></div></div></div>
 <div id="err" hidden></div>
 <script type="module" src="js/main.js"></script>
 </body>

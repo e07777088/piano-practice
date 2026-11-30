@@ -11,6 +11,7 @@ const DEFAULTS = {
   labels: 'jianpu',    // 'jianpu' | 'name' | 'none'
   fall: 3,             // 音符从顶部落到琴键要几秒（原速）
   vol: 0.8,
+  mute: false,         // 关掉网页的钢琴声（示范、伴奏、点键）
   metro: false,        // 节拍器
   metroSub: false,     // 节拍器打出每个八分音符
   metroVol: 0.7,

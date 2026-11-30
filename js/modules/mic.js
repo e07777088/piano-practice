@@ -39,22 +39,37 @@ const mod = {
   stream() { return stream; },
   source() { return srcNode; },
   calibrated() { return !!(noise && ref != null); },
-  async start() {
+  // 麦克风输入流：识别和录音共用；两边都不用了才关掉
+  users: new Set(),
+  async open(who) {
     await app.mod.audio.unlock();
     ctx = app.mod.audio.context();
-    if (!navigator.mediaDevices?.getUserMedia) throw new Error('这个地址不能用麦克风：请用 https 网址或电脑上的 localhost 打开');
-    stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: false } });
-    srcNode = ctx.createMediaStreamSource(stream);
-    analyser = ctx.createAnalyser(); analyser.fftSize = 8192; analyser.smoothingTimeConstant = 0;
-    srcNode.connect(analyser);
-    buf = new Float32Array(analyser.frequencyBinCount);
+    if (!stream) {
+      if (!navigator.mediaDevices?.getUserMedia) throw new Error('这个地址不能用麦克风：请用 https 网址或电脑上的 localhost 打开');
+      stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: false } });
+      srcNode = ctx.createMediaStreamSource(stream);
+      analyser = ctx.createAnalyser(); analyser.fftSize = 8192; analyser.smoothingTimeConstant = 0;
+      srcNode.connect(analyser);
+      buf = new Float32Array(analyser.frequencyBinCount);
+    }
+    this.users.add(who);
+  },
+  close(who) {
+    this.users.delete(who);
+    if (this.users.size || !stream) return;
+    stream.getTracks().forEach(t => t.stop()); srcNode?.disconnect();
+    stream = null; srcNode = null;
+  },
+  // 识别：纯流式，每帧分析完就丢，不保存声音
+  async start() {
+    await this.open('recog');
     this.on = true;
     this.phase = this.calibrated() ? 'on' : 'noise';
     app.bus.emit('mic:state', this.phase);
     if (this.phase === 'noise') this.calibrate();
   },
   stop() {
-    stream?.getTracks().forEach(t => t.stop()); srcNode?.disconnect();
+    this.close('recog');
     this.on = false; this.phase = 'off'; app.bus.emit('mic:state', 'off');
   },
   // 校准流程（界面由 ui 根据 mic:calib 事件显示）

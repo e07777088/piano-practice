@@ -60,9 +60,10 @@ const mod = {
     tickMeter();
     // 练习小结
     app.bus.on('report:ready', r => this.showReport(r));
-    app.bus.on('recorder:ready', ok => { $('repPlay').hidden = !ok; });
+    app.bus.on('recorder:ready', ok => { $('repPlay').hidden = $('repSave').hidden = !ok; });
     $('repClose').onclick = () => { $('report').hidden = true; app.mod.recorder.stopPlay(); };
     $('repPlay').onclick = () => app.mod.recorder.play();
+    $('repSave').onclick = () => app.mod.recorder.download();
     $('repLoop').onclick = () => {
       const w = this._worst; if (!w || !w.length) return;
       const bs = w.map(x => x.b), a = Math.min(...bs), b = Math.max(...bs);
@@ -115,7 +116,7 @@ const mod = {
     if (r.shape) lines.push(`<p>强弱起伏和目标的吻合度：<b>${isNaN(r.shape.r) ? '—' : r.shape.r.toFixed(2)}</b>（1 = 完全跟上，0 = 没有起伏；${r.shape.bars} 个小节）</p>`);
     if (r.overall != null) lines.push(`<p class="hint">整体比目标${r.overall > 0 ? '响' : '轻'} ${Math.abs(Math.round(r.overall))}（只作参考：换琴、换位置都会变）</p>`);
     document.getElementById('reportBody').innerHTML = lines.join('');
-    document.getElementById('repPlay').hidden = !app.mod.recorder.has();
+    document.getElementById('repPlay').hidden = document.getElementById('repSave').hidden = !app.mod.recorder.has();
     document.getElementById('repLoop').hidden = !r.worst.length;
     document.getElementById('report').hidden = false;
   },

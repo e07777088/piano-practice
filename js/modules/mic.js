@@ -37,6 +37,7 @@ const mod = {
     try { const c = JSON.parse(localStorage.getItem('piano-mic-calib') || 'null'); if (c) { noise = c.noise; ref = c.ref; } } catch (e) {}
   },
   stream() { return stream; },
+  source() { return srcNode; },
   calibrated() { return !!(noise && ref != null); },
   async start() {
     await app.mod.audio.unlock();

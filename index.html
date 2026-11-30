@@ -16,7 +16,7 @@
   <button id="restart" title="回到起始小节 (Home)">⏮</button>
   <label class="grp">小节 <input id="barA" type="number" min="1" value="1"> – <input id="barB" type="number" min="1" value="1">
     <input id="loop" type="checkbox" checked title="循环"><span class="hint">循环</span></label>
-  <label class="grp">速度 <input id="speed" type="range" min="30" max="100" step="5"><b id="speedVal"></b></label>
+  <label class="grp">速度 <input id="speed" type="range" min="10" max="100" step="5"><b id="speedVal"></b></label>
   <span class="grp seg" id="hand">
     <button data-v="R">右手</button><button data-v="both">双手</button><button data-v="L">左手</button>
   </span>
@@ -49,7 +49,7 @@
   <p class="hint">平板放在琴谱架上，离琴 30–50 厘米。校准结果会记住，换琴或换位置后可以在 ⚙ 里重新校准。</p>
   <button id="calibSkip">跳过（用默认值）</button></div></div>
 <div id="report" class="modal" hidden><div><h2>这一遍的小结</h2><div id="reportBody"></div>
-  <div class="row"><button id="repLoop">循环错最多的小节</button><button id="repPlay">▶ 听我的录音</button><button id="repClose" class="big">继续</button></div></div></div>
+  <div class="row"><button id="repLoop">循环错最多的小节</button><button id="repPlay">▶ 听我的录音</button><button id="repSave">⬇ 下载录音</button><button id="repClose" class="big">继续</button></div></div></div>
 <div id="err" hidden></div>
 <script type="module" src="js/main.js"></script>
 </body>

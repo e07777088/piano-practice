@@ -18,7 +18,7 @@ async function loadSamples() {
 
 const recent = [];          // 网页自己发出的音 {p, at}，给麦克风排除用
 function voice(p, vel, when = 0) {
-  if (!ctx) return null;
+  if (!ctx || app.settings.mute) return null;
   recent.push({ p, at: ctx.currentTime }); if (recent.length > 64) recent.shift();
   const at = Math.max(ctx.currentTime, when || ctx.currentTime);
   const g = ctx.createGain();

@@ -60,10 +60,23 @@ const mod = {
     tickMeter();
     // 练习小结
     app.bus.on('report:ready', r => this.showReport(r));
-    app.bus.on('recorder:ready', ok => { $('repPlay').hidden = $('repSave').hidden = !ok; });
+    // 录音（和识别分开）
+    const recBtn = $('recBtn'), recPlay = $('recPlay'), recSave = $('recSave'), R = app.mod.recorder;
+    recBtn.onclick = async () => { try { await R.toggle(); } catch (e) { this.toast('麦克风打不开：' + (e.message || e), 4000); } };
+    recPlay.onclick = () => R.playing() ? R.stopPlay() : R.play();
+    recSave.onclick = () => R.download();
+    app.bus.on('recorder:state', st => {
+      recBtn.classList.toggle('on', st === 'rec');
+      recPlay.hidden = recSave.hidden = !R.has() || st === 'rec';
+      recPlay.textContent = st === 'playing' ? '■' : '▶';
+    });
+    const tickRec = () => { recBtn.textContent = R.recording ? `⏹ ${Math.floor(R.elapsed() / 60)}:${String(Math.floor(R.elapsed() % 60)).padStart(2, '0')}` : '⏺ 录音'; requestAnimationFrame(tickRec); };
+    tickRec();
+    // 静音
+    const muteBtn = $('muteBtn');
+    muteBtn.onclick = () => { set('mute', !S.mute); this.sync(); };
     $('repClose').onclick = () => { $('report').hidden = true; app.mod.recorder.stopPlay(); };
-    $('repPlay').onclick = () => app.mod.recorder.play();
-    $('repSave').onclick = () => app.mod.recorder.download();
+
     $('repLoop').onclick = () => {
       const w = this._worst; if (!w || !w.length) return;
       const bs = w.map(x => x.b), a = Math.min(...bs), b = Math.max(...bs);
@@ -102,6 +115,7 @@ const mod = {
     $('vol').value = Math.round(S.vol * 100);
     $('metro').checked = S.metro; $('metroSub').checked = S.metroSub; $('metroVol').value = Math.round(S.metroVol * 100);
     $('scoreOn').checked = S.score; $('scoreH').value = S.scoreH;
+    $('muteBtn').textContent = S.mute ? '🔇' : '🔊'; $('muteBtn').classList.toggle('on', S.mute);
   },
   showReport(r) {
     const pct = Math.round(r.hit / r.total * 100);
@@ -116,7 +130,6 @@ const mod = {
     if (r.shape) lines.push(`<p>强弱起伏和目标的吻合度：<b>${isNaN(r.shape.r) ? '—' : r.shape.r.toFixed(2)}</b>（1 = 完全跟上，0 = 没有起伏；${r.shape.bars} 个小节）</p>`);
     if (r.overall != null) lines.push(`<p class="hint">整体比目标${r.overall > 0 ? '响' : '轻'} ${Math.abs(Math.round(r.overall))}（只作参考：换琴、换位置都会变）</p>`);
     document.getElementById('reportBody').innerHTML = lines.join('');
-    document.getElementById('repPlay').hidden = document.getElementById('repSave').hidden = !app.mod.recorder.has();
     document.getElementById('repLoop').hidden = !r.worst.length;
     document.getElementById('report').hidden = false;
   },

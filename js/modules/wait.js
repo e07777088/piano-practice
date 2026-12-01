@@ -36,7 +36,17 @@ const mod = {
       if (g && n.t - g.t < GROUP_GAP) { g.notes.push(n); g.pitches.add(n.p); }
       else this.groups.push({ t: n.t, notes: [n], pitches: new Set([n.p]) });
     }
+    // 「只判旋律」用：每组里主手（练右手或双手时是右手，只练左手时是左手）的最高音
+    const hasR = this.groups.some(x => x.notes.some(n => n.h === 'R'));
+    for (const g of this.groups) {
+      const lead = g.notes.some(n => n.h === 'R') ? 'R' : 'L';
+      const top = Math.max(...g.notes.filter(n => n.h === lead).map(n => n.p));
+      g.key = new Set(g.notes.filter(n => n.p === top && n.h === lead && (lead === 'R' || !hasR)).map(n => n.i));
+    }
   },
+  // 开着麦克风且选了「只判旋律」时，只要求每组的旋律音；其他音弹不弹都不影响前进、不算漏音
+  melodyOnly() { return app.settings.judge === 'melody' && !!app.mod.mic?.on; },
+  required(g, n) { return !this.melodyOnly() || g.key.has(n.i); },
   resync(t) {
     this.gi = lowerBound(this.groups, t - 1e-4);
     const notes = app.mod.song.cur.notes;
@@ -44,7 +54,7 @@ const mod = {
     for (const i of [...this.vel.keys()]) { const n = notes[i]; if (!n || n.t >= t - 1e-4) this.vel.delete(i); }
     this.holding = false;
   },
-  done(g) { return g.notes.every(n => this.hit.has(n.i)); },
+  done(g) { return g.notes.every(n => this.hit.has(n.i) || !this.required(g, n)); },
   current() { return this.groups[this.gi]; },
   // 现在可能要弹的音高（给麦克风用）：当前组和后面两组
   expectedPitches() {
@@ -58,7 +68,7 @@ const mod = {
     const judging = app.mod.mic?.on;
     while (g && (this.done(g) || g.t < start || (!app.settings.wait && nt > g.t + LATE))) {
       if (judging && !app.settings.wait && g.t >= start && !this.done(g)) {
-        for (const n of g.notes) if (!this.hit.has(n.i)) { this.missed.add(n.i); app.bus.emit('judge:missed', n); }
+        for (const n of g.notes) if (!this.hit.has(n.i) && this.required(g, n)) { this.missed.add(n.i); app.bus.emit('judge:missed', n); }
       }
       g = this.groups[++this.gi];
     }

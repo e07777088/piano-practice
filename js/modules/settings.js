@@ -13,6 +13,7 @@ const DEFAULTS = {
   vol: 0.8,
   mute: false,         // 关掉网页的钢琴声（示范、伴奏、点键）
   metro: false,        // 节拍器
+  judge: 'melody',     // 麦克风识别时：'melody' 只判每拍旋律音（右手最高音）| 'all' 每个音都判
   metroSub: false,     // 节拍器打出每个八分音符
   metroVol: 0.7,
   score: true,         // 显示顶部琴谱条

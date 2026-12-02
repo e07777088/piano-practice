@@ -68,11 +68,10 @@ const mod = {
       if (R.playing()) return R.stopPlay();
       try { await R.play(); } catch (e) { this.toast('回放失败：' + (e.message || e.name || e), 5000); }
     };
-    recSave.onclick = async () => {
-      try {
-        const r = await R.download();
-        if (r === 'download') this.toast('已下载：' + R.fileName() + '（在浏览器的“下载”里）', 4000);
-      } catch (e) { this.toast('保存失败：' + (e.message || e.name || e), 5000); }
+    recSave.onclick = () => this.openSave();
+    $('saveClose').onclick = () => { $('saveBox').hidden = true; };
+    $('saveShare').onclick = async () => {
+      try { const r = await R.share(); if (r === 'shared') $('saveBox').hidden = true; } catch (e) { this.toast('分享失败：' + (e.message || e.name || e) + '，试试下面的方式', 5000); }
     };
     app.bus.on('recorder:state', st => {
       recBtn.classList.toggle('on', st === 'rec');
@@ -116,6 +115,19 @@ const mod = {
     app.bus.on('clock:pause', () => { $('play').textContent = '▶'; });
     app.bus.on('input:octave', o => this.toast(`电脑键盘八度 ${o > 0 ? '+' : ''}${o}`));
     this.sync();
+  },
+  async openSave() {
+    const R = app.mod.recorder, $ = id => document.getElementById(id), name = R.fileName();
+    $('saveName').textContent = name;
+    $('saveUA').textContent = '浏览器：' + navigator.userAgent;
+    $('saveShare').hidden = !R.canShare();
+    const prep = (a, href) => { a.classList.toggle('off', !href); if (href) { a.href = href; a.download = name; } else a.removeAttribute('href'); };
+    prep($('saveA'), R.wavUrl());
+    prep($('saveB'), null); prep($('saveC'), null);
+    $('saveC').hidden = false;
+    $('saveBox').hidden = false;
+    R.dataUrl().then(u => prep($('saveB'), u)).catch(() => {});
+    R.swUrl().then(u => { if (u) { prep($('saveC'), u); $('saveC').removeAttribute('download'); } else $('saveC').hidden = true; }).catch(() => { $('saveC').hidden = true; });
   },
   sync() {
     const S = app.settings, song = app.mod.song;

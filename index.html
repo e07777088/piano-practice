@@ -51,6 +51,11 @@
 <div id="micCalib" class="modal" hidden><div><h2>麦克风校准</h2><p id="calibMsg"></p><p id="calibCount" class="big"></p>
   <p class="hint">平板放在琴谱架上，离琴 30–50 厘米。校准结果会记住，换琴或换位置后可以在 ⚙ 里重新校准。</p>
   <button id="calibSkip">跳过（用默认值）</button></div></div>
+<div id="saveBox" class="modal" hidden><div><h2>保存录音</h2><p id="saveName"></p>
+  <p>平板上各家浏览器下载方式不一样。先点第 1 个；下载失败就试下一个。</p>
+  <div class="saveList"><button id="saveShare">分享 / 存到文件（系统面板）</button><a id="saveA" class="btn">方式 1：普通下载</a><a id="saveB" class="btn">方式 2：备用下载</a><a id="saveC" class="btn">方式 3：离线缓存下载</a></div>
+  <p class="hint" id="saveUA"></p>
+  <div class="row"><button id="saveClose" class="big">关闭</button></div></div></div>
 <div id="report" class="modal" hidden><div><h2>这一遍的小结</h2><div id="reportBody"></div>
   <div class="row"><button id="repLoop">循环错最多的小节</button><button id="repClose" class="big">继续</button></div></div></div>
 <div id="err" hidden></div>

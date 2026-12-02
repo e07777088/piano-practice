@@ -14,6 +14,10 @@ self.addEventListener('activate', e => {
 self.addEventListener('fetch', e => {
   const req = e.request;
   if (req.method !== 'GET' || new URL(req.url).origin !== location.origin) return;
+  if (new URL(req.url).pathname.includes('/rec/')) {    // 录音下载：从 rec-store 里拿
+    e.respondWith(caches.open('rec-store').then(c => c.match(req.url)).then(r => r || new Response('录音已经不在了，请重新录', { status: 404 })));
+    return;
+  }
   e.respondWith(caches.open(CACHE).then(async c => {
     const hit = await c.match(req, { ignoreSearch: true });
     const net = fetch(req).then(r => { if (r.ok) c.put(req, r.clone()); return r; }).catch(() => null);

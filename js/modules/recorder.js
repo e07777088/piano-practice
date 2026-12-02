@@ -1,7 +1,11 @@
-// 录音子系统：和识别分开，只有点“⏺ 录音”才录；再点一下停止。只保留最近一次，存在内存里（16 位），
-// 不会自动存文件；可以回放，或者点“⬇”下载成 WAV。最长 5 分钟，到了自动停。
+// 录音子系统：和识别分开，只有点“⏺ 录音”才录；再点一下停止。只保留最近一次（16 位 WAV），
+// 录完会存进浏览器的缓存（rec-store），刷新或换成浏览器里打开都还在；可以回放，或者点“⬇”保存。最长 5 分钟，到了自动停。
+// 「添加到桌面」打开的全屏模式很多浏览器不允许下载，这时要到浏览器里打开网页再点 ⬇。
 // 直接收集原始声音数据（不用 MediaRecorder 编码，避免平板上格式不支持）
 const MAX_SEC = 300;
+const STORE = 'rec-store', META = 'rec/__last.json';
+const pad = n => String(n).padStart(2, '0');
+const stamp = d => `${d.getFullYear()}${pad(d.getMonth() + 1)}${pad(d.getDate())}${pad(d.getHours())}${pad(d.getMinutes())}`;
 let app, proc = null, sink = null, src = null, chunks = [], len = 0, take = null, player = null, t0 = 0;
 
 function encodeWav(data, sr) {
@@ -17,7 +21,31 @@ function encodeWav(data, sr) {
 const mod = {
   name: 'recorder',
   recording: false,
-  init(a) { app = a; },
+  init(a) { app = a; app.bus.on('app:ready', () => this.restore()); },
+  // 是不是「添加到桌面」的全屏/独立窗口模式（这种模式很多浏览器不让下载）
+  standalone() { return ['fullscreen', 'standalone', 'minimal-ui'].some(m => matchMedia(`(display-mode: ${m})`).matches) || navigator.standalone === true; },
+  // 把录音存进缓存；和浏览器里打开的同一网址共用
+  async persist() {
+    if (!('caches' in window) || !take) return;
+    try {
+      const c = await caches.open(STORE);
+      for (const k of await c.keys()) await c.delete(k);
+      await c.put(this.cacheUrl(), new Response(take.blob, { headers: { 'Content-Type': 'audio/wav', 'Content-Disposition': `attachment; filename="${take.name}"` } }));
+      await c.put(new URL(META, location.href).href, new Response(JSON.stringify({ name: take.name, sec: take.sec, peakDb: take.peakDb, bars: take.bars }), { headers: { 'Content-Type': 'application/json' } }));
+    } catch (e) { console.warn('录音存缓存失败', e); }
+  },
+  async restore() {
+    if (!('caches' in window) || take || this.recording) return;
+    try {
+      const c = await caches.open(STORE), m = await c.match(new URL(META, location.href).href);
+      if (!m) return;
+      const meta = await m.json(), r = await c.match(new URL('rec/' + meta.name, location.href).href);
+      if (!r || take || this.recording) return;
+      take = { ...meta, blob: await r.blob(), old: true };
+      app.bus.emit('recorder:state', 'ready');
+    } catch (e) { console.warn('读取上次录音失败', e); }
+  },
+  cacheUrl() { return new URL('rec/' + take.name, location.href).href; },
   elapsed() { return this.recording ? (performance.now() - t0) / 1000 : 0; },
   async start() {
     if (this.recording) return;
@@ -51,7 +79,8 @@ const mod = {
       const data = new Int16Array(len); let o = 0;
       for (const c of chunks) { data.set(c, o); o += c.length; }
       let peak = 0; for (let i = 0; i < data.length; i++) { const a = Math.abs(data[i]); if (a > peak) peak = a; }
-      take = { data, sr, bars: this.bars, sec: len / sr, peakDb: 20 * Math.log10(peak / 0x7fff + 1e-9) };
+      take = { blob: encodeWav(data, sr), bars: this.bars, sec: len / sr, peakDb: 20 * Math.log10(peak / 0x7fff + 1e-9), name: `piano_bar${this.bars[0]}-${this.bars[1]}_${stamp(new Date())}.wav` };
+      this.persist();
     }
     chunks = [];
     app.bus.emit('recorder:state', take ? 'ready' : 'idle');
@@ -59,9 +88,9 @@ const mod = {
   toggle() { return this.recording ? this.stop() : this.start(); },
   has() { return !!take; },
   playing() { return !!player; },
-  info() { return take && { sec: take.sec, peakDb: take.peakDb }; },
-  fileName() { return `piano_bar${take.bars[0]}-${take.bars[1]}_${new Date().toISOString().slice(0, 16).replace(/[-:T]/g, '')}.wav`; },
-  wavUrl() { if (!take.url) take.url = URL.createObjectURL(encodeWav(take.data, take.sr)); return take.url; },
+  info() { return take && { sec: take.sec, peakDb: take.peakDb, old: !!take.old }; },
+  fileName() { return take.name; },
+  wavUrl() { if (!take.url) take.url = URL.createObjectURL(take.blob); return take.url; },
   // 回放：用普通的 <audio> 播放 WAV（各浏览器都支持），失败时把原因告诉界面
   async play() {
     if (!take) return;
@@ -81,22 +110,19 @@ const mod = {
   },
   async share() {
     const name = this.fileName();
-    const file = new File([encodeWav(take.data, take.sr)], name, { type: 'audio/wav' });
+    const file = new File([take.blob], name, { type: 'audio/wav' });
     try { await navigator.share({ files: [file], title: name }); return 'shared'; }
     catch (e) { if (e.name === 'AbortError') return 'cancel'; throw e; }
   },
   dataUrl() {
     if (take.dataUrl) return Promise.resolve(take.dataUrl);
-    return new Promise((ok, bad) => { const r = new FileReader(); r.onload = () => ok(take.dataUrl = r.result); r.onerror = () => bad(r.error); r.readAsDataURL(encodeWav(take.data, take.sr)); });
+    return new Promise((ok, bad) => { const r = new FileReader(); r.onload = () => ok(take.dataUrl = r.result); r.onerror = () => bad(r.error); r.readAsDataURL(take.blob); });
   },
   async swUrl() {
-    if (take.swUrl) return take.swUrl;
     if (!('caches' in window) || !navigator.serviceWorker?.controller) return null;
-    const url = new URL('rec/' + this.fileName(), location.href).href;
-    const c = await caches.open('rec-store');
-    for (const k of await c.keys()) await c.delete(k);      // 只留最近一次
-    await c.put(url, new Response(encodeWav(take.data, take.sr), { headers: { 'Content-Type': 'audio/wav', 'Content-Disposition': `attachment; filename="${this.fileName()}"` } }));
-    return take.swUrl = url;
+    const c = await caches.open(STORE);
+    if (!await c.match(this.cacheUrl())) await this.persist();
+    return this.cacheUrl();
   },
 };
 export default mod;

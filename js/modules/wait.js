@@ -7,7 +7,8 @@ import { lowerBound } from './song.js';
 
 const GROUP_GAP = 0.04;     // 相差 40ms 以内的音算同一组（和弦）
 const EARLY = 0.35;         // 提前多少秒（原速）按下也算
-const LATE = 0.3;           // 非等待模式下，晚多少秒按下还算弹中
+const LATE = 0.3;
+const CATCHUP = 2;         // 等待模式 + 麦克风：最多跳过几组去追上你（麦克风只盯当前和后面两组）
 let app;
 
 const mod = {
@@ -16,6 +17,7 @@ const mod = {
   gi: 0,               // 下一组的下标
   hit: new Set(),      // 弹中的音符下标 note.i
   missed: new Set(),   // 漏掉的音符下标
+  skipped: new Set(),  // 等待模式下没听清、因为听到后面的音而跳过的音（不算错）
   vel: new Map(),      // 麦克风测到的力度 note.i -> 0-127
   holding: false,      // 正在等你弹
   init(a) {
@@ -50,7 +52,7 @@ const mod = {
   resync(t) {
     this.gi = lowerBound(this.groups, t - 1e-4);
     const notes = app.mod.song.cur.notes;
-    for (const set of [this.hit, this.missed]) for (const i of [...set]) { const n = notes[i]; if (!n || n.t >= t - 1e-4) set.delete(i); }
+    for (const set of [this.hit, this.missed, this.skipped]) for (const i of [...set]) { const n = notes[i]; if (!n || n.t >= t - 1e-4) set.delete(i); }
     for (const i of [...this.vel.keys()]) { const n = notes[i]; if (!n || n.t >= t - 1e-4) this.vel.delete(i); }
     this.holding = false;
   },
@@ -81,25 +83,34 @@ const mod = {
   },
   onInput({ p, vel, src, lag = 0 }) {
     const t = app.mod.clock.t - (app.mod.clock.playing && !this.holding ? lag * app.settings.speed : 0);
-    // 等待模式：找最早的一组；普通模式：找时间最接近的一组
+    const W = app.settings.wait;
+    // 等待模式：先在当前组找；麦克风没听清前面的音、但听到了后面几组的旋律音时，跳过去追上（只对麦克风，最多往后看 3 组）
+    // 普通模式：找时间最接近的一组
     let best = null;
     for (let k = this.gi; k < Math.min(this.groups.length, this.gi + 4); k++) {
       const g = this.groups[k];
-      if (g.t - t > EARLY) break;
-      if (k > this.gi && !this.done(this.groups[this.gi]) && app.settings.wait) break;
-      const n = g.notes.find(n => n.p === p && !this.hit.has(n.i));
-      if (n && (!best || (!app.settings.wait && Math.abs(g.t - t) < Math.abs(best.g.t - t)))) best = { g, k, n };
-      if (best && app.settings.wait) break;
+      const ahead = k > this.gi && W && !this.done(this.groups[this.gi]);
+      if (!ahead && g.t - t > EARLY) break;
+      if (ahead && (src !== 'mic' || k > this.gi + CATCHUP)) break;
+      const n = g.notes.find(n => n.p === p && !this.hit.has(n.i) && (!ahead || g.key.has(n.i)));
+      if (!n) continue;
+      // 前面还没弹完的组里也有这个音：算前面的（重复音、跨组同音）
+      if (ahead && this.groups.slice(this.gi, k).some(x => x.notes.some(m => m.p === p && !this.hit.has(m.i)))) continue;
+      if (!best || (!W && Math.abs(g.t - t) < Math.abs(best.g.t - t))) best = { g, k, n };
+      if (best && W) break;
     }
     if (best) {
       const { g, k, n } = best;
-      {
-        this.hit.add(n.i);
-        if (src === 'mic') this.vel.set(n.i, vel);
-        app.bus.emit('judge:hit', { ...n, measured: src === 'mic' ? vel : null });
-        if (this.done(g) && k === this.gi) { this.gi++; this.holding = false; }
-        return;
+      if (W && k > this.gi) {                // 追上：前面没弹完的组标成“没听清”，时钟跳到这一组
+        for (let j = this.gi; j < k; j++) for (const m of this.groups[j].notes) if (!this.hit.has(m.i)) this.skipped.add(m.i);
+        this.gi = k;
+        const clock = app.mod.clock; if (clock.t < g.t - 0.001) clock.t = g.t - 0.001;
       }
+      this.hit.add(n.i);
+      if (src === 'mic') this.vel.set(n.i, vel);
+      app.bus.emit('judge:hit', { ...n, measured: src === 'mic' ? vel : null });
+      if (this.done(g) && k === this.gi) { this.gi++; this.holding = false; }
+      return;
     }
     app.bus.emit('judge:miss', { p });
   },

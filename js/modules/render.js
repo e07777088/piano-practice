@@ -127,7 +127,7 @@ const mod = {
       const top = Math.max(-10, y0), bot = Math.min(hitY, y1);
       if (bot <= top) continue;
       const pad = k.black ? 0.5 : 2, x = k.x + pad, w = k.w - pad * 2;
-      const isHit = wait.hit.has(n.i), isMissed = wait.missed.has(n.i);
+      const isHit = wait.hit.has(n.i), isMissed = wait.missed.has(n.i), isSkipped = wait.skipped.has(n.i);
       let hitColor = HIT;
       if (isHit && app.mod.report) { const d = app.mod.report.devOf(n.i); if (d != null) hitColor = d < -12 ? SOFT : d > 12 ? LOUD : HIT; }
       rr(x, top, w, Math.max(4, bot - top), Math.min(6, w / 3));
@@ -140,6 +140,7 @@ const mod = {
         g.fill(); g.globalAlpha = 1;
         if (n.m) { g.strokeStyle = 'rgba(255,255,255,0.85)'; g.lineWidth = 2; g.stroke(); }
         if (isMissed) { g.strokeStyle = MISS; g.lineWidth = 3; g.stroke(); }
+        if (isSkipped && !isHit) { g.setLineDash([4, 3]); g.strokeStyle = 'rgba(200,200,210,0.8)'; g.lineWidth = 2; g.stroke(); g.setLineDash([]); }
         if (pend && pend.notes.includes(n) && !isHit) { g.strokeStyle = PENDING; g.lineWidth = 3; g.stroke(); }
       }
       // 音符文字（简谱 / 音名）

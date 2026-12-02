@@ -70,6 +70,15 @@ const mod = {
     };
     recSave.onclick = () => this.openSave();
     $('saveClose').onclick = () => { $('saveBox').hidden = true; };
+    $('saveCopy').onclick = async () => {
+      const u = $('saveSite').textContent;
+      try { await navigator.clipboard.writeText(u); this.toast('已复制网址，到浏览器地址栏粘贴打开', 3000); }
+      catch (e) { const r = document.createRange(); r.selectNodeContents($('saveSite')); getSelection().removeAllRanges(); getSelection().addRange(r); this.toast('复制不了，已选中网址，请长按复制', 4000); }
+    };
+    // 从「在浏览器中打开」过来的（?save=1）：等上次录音读出来后直接弹保存框
+    if (new URLSearchParams(location.search).has('save')) {
+      app.bus.on('recorder:state', st => { if (st === 'ready' && $('saveBox').hidden && !this._saveShown) { this._saveShown = true; this.openSave(); } });
+    }
     $('saveShare').onclick = async () => {
       try { const r = await R.share(); if (r === 'shared') $('saveBox').hidden = true; } catch (e) { this.toast('分享失败：' + (e.message || e.name || e) + '，试试下面的方式', 5000); }
     };
@@ -77,6 +86,7 @@ const mod = {
       recBtn.classList.toggle('on', st === 'rec');
       recPlay.hidden = recSave.hidden = !R.has() || st === 'rec';
       recPlay.textContent = st === 'playing' ? '■' : '▶';
+      if (st === 'ready' && R.info().old && this._lastRecState === undefined) this.toast(`有上次的录音（${Math.round(R.info().sec)} 秒），可以 ▶ 回放或 ⬇ 保存`, 3000);
       if (st === 'ready' && !R.playing() && this._lastRecState === 'rec') {
         const i = R.info();
         this.toast(`录好了：${Math.floor(i.sec / 60)}:${String(Math.round(i.sec % 60)).padStart(2, '0')}，最大音量 ${Math.round(i.peakDb)} dB${i.peakDb < -45 ? '（几乎没录到声音，检查麦克风权限）' : ''}`, 4000);
@@ -118,7 +128,12 @@ const mod = {
   },
   async openSave() {
     const R = app.mod.recorder, $ = id => document.getElementById(id), name = R.fileName();
-    $('saveName').textContent = name;
+    const i = R.info();
+    $('saveName').textContent = name + (i.old ? '（上次录的）' : '');
+    const site = location.origin + location.pathname.replace(/[^/]*$/, '') + '?save=1';
+    $('saveStandalone').hidden = !R.standalone();
+    $('saveSite').textContent = location.origin + location.pathname.replace(/[^/]*$/, '');
+    $('saveOpen').href = site;
     $('saveUA').textContent = '浏览器：' + navigator.userAgent;
     $('saveShare').hidden = !R.canShare();
     const prep = (a, href) => { a.classList.toggle('off', !href); if (href) { a.href = href; a.download = name; } else a.removeAttribute('href'); };

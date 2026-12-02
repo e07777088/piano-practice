@@ -73,20 +73,30 @@ const mod = {
     catch (e) { player = null; app.bus.emit('recorder:state', 'ready'); throw e; }
   },
   stopPlay() { if (player) { player.onended = null; try { player.pause(); } catch (e) {} player = null; app.bus.emit('recorder:state', take ? 'ready' : 'idle'); } },
-  // 保存：优先用系统的“分享/保存”面板（平板上添加到桌面的网页常常不弹下载），不支持时再用普通下载
-  async download() {
-    if (!take) return 'none';
+  // 保存：平板浏览器各家下载方式不一样，准备几种方式让用户挑
+  //  share: 系统分享面板；blob: 普通下载；data: 把文件内容直接写进链接；sw: 由离线缓存（service worker）当成真实网址提供
+  canShare() {
+    if (!take || !navigator.canShare) return false;
+    try { return navigator.canShare({ files: [new File([new Blob()], 'x.wav', { type: 'audio/wav' })] }); } catch (e) { return false; }
+  },
+  async share() {
     const name = this.fileName();
-    const blob = encodeWav(take.data, take.sr);
-    const file = new File([blob], name, { type: 'audio/wav' });
-    if (navigator.canShare && navigator.canShare({ files: [file] })) {
-      try { await navigator.share({ files: [file], title: name }); return 'shared'; }
-      catch (e) { if (e.name === 'AbortError') return 'cancel'; }
-    }
-    const a = document.createElement('a');
-    a.href = this.wavUrl(); a.download = name;
-    document.body.appendChild(a); a.click(); a.remove();
-    return 'download';
+    const file = new File([encodeWav(take.data, take.sr)], name, { type: 'audio/wav' });
+    try { await navigator.share({ files: [file], title: name }); return 'shared'; }
+    catch (e) { if (e.name === 'AbortError') return 'cancel'; throw e; }
+  },
+  dataUrl() {
+    if (take.dataUrl) return Promise.resolve(take.dataUrl);
+    return new Promise((ok, bad) => { const r = new FileReader(); r.onload = () => ok(take.dataUrl = r.result); r.onerror = () => bad(r.error); r.readAsDataURL(encodeWav(take.data, take.sr)); });
+  },
+  async swUrl() {
+    if (take.swUrl) return take.swUrl;
+    if (!('caches' in window) || !navigator.serviceWorker?.controller) return null;
+    const url = new URL('rec/' + this.fileName(), location.href).href;
+    const c = await caches.open('rec-store');
+    for (const k of await c.keys()) await c.delete(k);      // 只留最近一次
+    await c.put(url, new Response(encodeWav(take.data, take.sr), { headers: { 'Content-Type': 'audio/wav', 'Content-Disposition': `attachment; filename="${this.fileName()}"` } }));
+    return take.swUrl = url;
   },
 };
 export default mod;

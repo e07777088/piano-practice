@@ -1,6 +1,6 @@
 // 离线缓存（由 tools/make_sw.py 生成，不要手改 sw.js）
 // 第一次联网打开时把所有文件存到平板上；之后没网也能用。有网时会在后台拿新版本，下次打开生效。
-const VERSION = 'e85e65d79e';
+const VERSION = 'd5db173ad5';
 const CACHE = 'piano-' + VERSION;
 const FILES = [
  "./",
@@ -24,6 +24,8 @@ const FILES = [
  "js/modules/ui.js",
  "js/modules/wait.js",
  "songs/index.json",
+ "songs/kanong.json",
+ "songs/kanong.svg",
  "songs/niaozhishi.json",
  "songs/niaozhishi.svg",
  "songs/tiankong.json",

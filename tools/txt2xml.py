@@ -9,6 +9,7 @@
   @tempo 72         速度（四分音符）；@tempo 小节 速度
   @dyn 小节 mf      力度记号（写在右手）
   @clef 小节 L G    谱号照纸谱换：L/R = 左/右手，G = 高音谱号，F = 低音谱号（默认右手 G、左手 F）
+                    小节中间换谱号：在那只手的音符之间写 clef:F 或 clef:G
   小节号 | 右手 | 左手
 每只手是空格分开的音符，一只手里有两个声部时用 || 隔开（每个声部都要填满一小节）。
 音符: 音名[升降]八度:时值   时值以四分音符为 1，可写分数（三连音八分 = 1/3）
@@ -84,6 +85,7 @@ def events(tokens, fifths, accs, where, shift0=0):
         if t == '8va[': shift = 12; continue
         if t == ']': shift = 0; continue
         if t == 'R': out.append(('R', [], None, False)); continue
+        if t in ('clef:F', 'clef:G'): out.append(('c', t[-1], None, False)); continue
         grace = t.startswith('g:')
         if grace: t = t[2:]
         tied = t.endswith('~')
@@ -150,6 +152,8 @@ def build(meta, bars):
                         r = note.Rest(quarterLength=float(full)); r.fullMeasure = True; cont.insert(0, r); off = full; continue
                     if kind == 'r':
                         cont.insert(float(off), note.Rest(quarterLength=ql)); off += ql; continue
+                    if kind == 'c':
+                        cont.insert(float(off), clef.TrebleClef() if ns == 'G' else clef.BassClef()); continue
                     ps = [pitch.Pitch(step=s, octave=o, accidental=a if a else None) for (_, s, a, o) in ns]
                     for p_, (mid, *_r) in zip(ps, ns):
                         if p_.midi != mid: p_.midi = mid

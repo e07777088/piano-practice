@@ -60,7 +60,7 @@ def parse(path):
                 meta['clefs'][(int(args[0]), 'RL'.index(args[1]))] = args[2]
             else: raise SystemExit(f'{path}:{ln}: 不认识的指令 {cmd}')
             continue
-        cols = [c.strip() for c in line.split('|')]
+        cols = [c.strip() for c in re.split(r'(?<!\|)\|(?!\|)', line)]   # 单个 | 分列，|| 是声部分隔
         if len(cols) != 3: raise SystemExit(f'{path}:{ln}: 要写成 小节号 | 右手 | 左手')
         b = Bar(int(cols[0]))
         if bars and b.n != bars[-1].n + 1: raise SystemExit(f'{path}:{ln}: 小节号不连续 ({bars[-1].n} -> {b.n})')

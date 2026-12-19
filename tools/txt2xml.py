@@ -173,7 +173,9 @@ def build(meta, bars):
                             nb = bars[bars.index(b) + 1] if b is not bars[-1] else None
                             nxt_mid = set()
                             if nb and vi < len(nb.hands[hi]):
-                                ne = events(nb.hands[hi][vi][:1] if not nb.hands[hi][vi][0].startswith('g:') else nb.hands[hi][vi][1:2],
+                                nt = nb.hands[hi][vi]
+                                k1 = next((j for j, t in enumerate(nt) if t not in ('8va[', ']') and not t.startswith(('g:', 'clef:'))), 0)
+                                ne = events([t for t in nt[:k1 + 1] if not t.startswith(('g:', 'clef:'))],
                                             at(meta['keys'], nb.n), {}, 'tie')
                                 nxt_mid = {p[0] for p in ne[0][1]} if ne else set()
                             # 临时记号跨小节保持

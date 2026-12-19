@@ -50,6 +50,7 @@ function rr(x, y, w, h, r) {
 
 const mod = {
   name: 'render',
+  colors: COLORS,
   init(a) {
     app = a;
     cv = document.getElementById('cv'); g = cv.getContext('2d');
@@ -71,7 +72,7 @@ const mod = {
     const S = app.settings, clock = app.mod.clock, wait = app.mod.wait, t = clock.t;
     const pps = hitY / S.fall;
     const yOf = tt => hitY - (tt - t) * pps;
-    g.fillStyle = '#14161c'; g.fillRect(0, 0, W, H);
+    if (!app.mod.fx?.background(g, W, H, hitY, now)) { g.fillStyle = '#14161c'; g.fillRect(0, 0, W, H); }
 
     // 黑键位置的竖向浅色条，帮助对位
     g.fillStyle = 'rgba(255,255,255,0.025)';
@@ -111,6 +112,8 @@ const mod = {
       g.fillText(b.n, b.lv != null ? Math.max(4, (b.lv - 30) * 0.5 + 4) : 4, y - 2);
     }
 
+    app.mod.fx?.under(g, hitY, keyX, now);   // 特效：琴键光柱（在音符后面）
+
     // 音符
     const notes = song.notes;
     const sounding = new Map();
@@ -137,9 +140,9 @@ const mod = {
         g.fillStyle = c.dim; g.fill();
         g.strokeStyle = c.main; g.globalAlpha = 0.45; g.lineWidth = 1; g.stroke(); g.globalAlpha = 1;
       } else {
-        g.fillStyle = isHit ? hitColor : c.main;
-        g.globalAlpha = n.g ? 0.6 : 0.45 + 0.55 * Math.max(0, Math.min(1, (n.v - 35) / 60));   // 越强越亮
-        g.fill(); g.globalAlpha = 1;
+        const fill = isHit ? hitColor : c.main;
+        const alpha = n.g ? 0.6 : 0.45 + 0.55 * Math.max(0, Math.min(1, (n.v - 35) / 60));   // 越强越亮
+        if (!app.mod.fx?.note(g, x, top, w, Math.max(4, bot - top), fill, alpha, n.v)) { g.fillStyle = fill; g.globalAlpha = alpha; g.fill(); g.globalAlpha = 1; }
         if (n.m) { g.strokeStyle = 'rgba(255,255,255,0.85)'; g.lineWidth = 2; g.stroke(); }
         if (isMissed) { g.strokeStyle = MISS; g.lineWidth = 3; g.stroke(); }
         if (isSkipped && !isHit) { g.setLineDash([4, 3]); g.strokeStyle = 'rgba(200,200,210,0.8)'; g.lineWidth = 2; g.stroke(); g.setLineDash([]); }
@@ -166,8 +169,8 @@ const mod = {
     }
     g.textAlign = 'left';
 
-    // 判定线
-    g.fillStyle = 'rgba(255,255,255,0.35)'; g.fillRect(0, hitY - 2, W, 2);
+    // 判定线（开了特效时由 fx 画光带、光柱、火花）
+    if (!app.mod.fx?.overlay(g, W, hitY, keyX, sounding, now)) { g.fillStyle = 'rgba(255,255,255,0.35)'; g.fillRect(0, hitY - 2, W, 2); }
 
     // 琴键
     const held = app.mod.input.held;

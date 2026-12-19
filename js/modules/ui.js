@@ -32,6 +32,7 @@ const mod = {
     $('demo').onchange = e => set('demo', e.target.checked);
     $('other').onchange = e => set('other', e.target.checked);
     $('labels').onchange = e => set('labels', e.target.value);
+    $('fx').onchange = e => set('fx', e.target.value);
     $('judge').onchange = e => set('judge', e.target.value);
     $('fall').oninput = e => { set('fall', +e.target.value); this.sync(); };
     $('vol').oninput = e => set('vol', +e.target.value / 100);
@@ -152,7 +153,7 @@ const mod = {
     $('speed').value = Math.round(S.speed * 100); $('speedVal').textContent = Math.round(S.speed * 100) + '%';
     for (const b of $('hand').querySelectorAll('button')) b.classList.toggle('on', b.dataset.v === S.hand);
     $('wait').checked = S.wait; $('demo').checked = S.demo; $('other').checked = S.other;
-    $('labels').value = S.labels; $('judge').value = S.judge;
+    $('labels').value = S.labels; $('fx').value = S.fx; $('judge').value = S.judge;
     $('fall').value = S.fall; $('fallVal').textContent = S.fall + ' 秒';
     $('vol').value = Math.round(S.vol * 100);
     $('metro').checked = S.metro; $('metroSub').checked = S.metroSub; $('metroVol').value = Math.round(S.metroVol * 100);

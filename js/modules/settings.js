@@ -39,5 +39,6 @@ export default {
     S[k] = v; save();
     app.bus.emit('settings:change', { k, v });
   },
-  isPracticed(n) { return S.hand === 'both' || n.h === S.hand; },
+  // h = 'R' / 'L' 是两只手；'M' 是三行谱最上面那行（只自动弹，不练）
+  isPracticed(n) { return n.h !== 'M' && (S.hand === 'both' || n.h === S.hand); },
 };

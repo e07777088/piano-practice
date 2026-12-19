@@ -1,7 +1,10 @@
 """MusicXML -> 练习网页用的曲谱 JSON (只用 Python 标准库)
 用法: python xml2json.py 输入.musicxml 输出.json [曲名]
-约定: 第 1 个声部(或第 1 行谱表) = 右手, 第 2 个 = 左手。
-力度: 按谱上的力度记号; 右手旋律音(和弦最高音 / 落在八分音符拍点上的单音) 用原力度, 右手其余音 -18, 左手 -24, 倚音 -20。
+约定: 声部名「右手」/「左手」/「顶行」(txt2xml.py 写的) -> h = R / L / M；
+      没有这些名字时按顺序: 第 1 个声部(或第 1 行谱表) = 右手, 第 2 个 = 左手。
+      M = 不练的顶行旋律，网页只自动弹、不判定。
+力度: 按谱上的力度记号; 右手旋律音(和弦最高音 / 落在八分音符拍点上的单音) 用原力度, 右手其余音 -18, 左手 -24, 倚音 -20,
+      顶行旋律用原力度（有顶行时右手全部按伴奏 -18）。
 """
 import json, sys, xml.etree.ElementTree as ET
 
@@ -58,11 +61,20 @@ def main(src, dst, title=None):
     parts = root.findall('part')
     title = title or root.findtext('work/work-title') or root.findtext('movement-title') or 'untitled'
     allnotes = []; measures = None; tempos = []; dyns = []; keys = []
-    for i, part in enumerate(parts[:2]):
+    names = {sp.get('id'): (sp.findtext('part-name') or '').strip() for sp in root.findall('part-list/score-part')}
+    BY_NAME = {'右手': 'R', '左手': 'L', '顶行': 'M'}
+    if all(names.get(p.get('id')) in BY_NAME for p in parts):
+        hands = [BY_NAME[names[p.get('id')]] for p in parts]
+    else:
+        hands = ['R', 'L'][:len(parts)]; parts = parts[:2]
+    has_m = 'M' in hands
+    order = sorted(range(len(parts)), key=lambda i: 'RLM'.index(hands[i]))   # 小节/拍号以右手为准
+    for i in order:
+        part = parts[i]
         if len(parts) == 1:
             hos = lambda s: 'R' if s == 1 else 'L'
         else:
-            hos = (lambda s: 'R') if i == 0 else (lambda s: 'L')
+            hos = (lambda h: (lambda s: h))(hands[i])
         n, ms, t, d, k = read_part(part, hos)
         allnotes += n; tempos += t; dyns += d; keys += k
         if measures is None: measures = ms
@@ -104,6 +116,10 @@ def main(src, dst, title=None):
         base = dyn_at(n['on'])
         if n['grace']:
             v = base - 20
+        elif n['hand'] == 'M':
+            v = base
+        elif n['hand'] == 'R' and has_m:
+            v = base - 18
         elif n['hand'] == 'R':
             g = [x for x in groups[(n['hand'], round(n['on'], 4))] if not x['grace']]
             top = max(x['p'] for x in g)

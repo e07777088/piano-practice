@@ -29,6 +29,8 @@ const mod = {
     s.notes.forEach((n, i) => { n.i = i; });
     s.byBar = new Map(s.bars.map(b => [b.n, b]));
     this.cur = s;
+    // 换了一首曲子：循环范围恢复成整首（不然会沿用上一首的小节号）
+    if (app.settings.song !== id) { app.settings.barA = 0; app.settings.barB = 0; }
     app.mod.settings.set('song', id);
     app.bus.emit('song:loaded', s);
   },

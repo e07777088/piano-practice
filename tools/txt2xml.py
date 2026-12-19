@@ -8,9 +8,10 @@
   @time 4/4         拍号；@time 小节 3/4
   @tempo 72         速度（四分音符）；@tempo 小节 速度
   @dyn 小节 mf      力度记号（写在右手）
-  @clef 小节 L G    谱号照纸谱换：L/R = 左/右手，G = 高音谱号，F = 低音谱号（默认右手 G、左手 F）
+  @clef 小节 L G    谱号照纸谱换：L/R/T = 左手/右手/顶行，G = 高音谱号，F = 低音谱号（默认右手 G、左手 F、顶行 G）
                     小节中间换谱号：在那只手的音符之间写 clef:F 或 clef:G
   小节号 | 右手 | 左手
+  小节号 | 右手 | 左手 | 顶行   三行谱时，最上面那行（不练、网页自动弹的旋律）写在第 4 列
 每只手是空格分开的音符，一只手里有两个声部时用 || 隔开（每个声部都要填满一小节）。
 音符: 音名[升降]八度:时值   时值以四分音符为 1，可写分数（三连音八分 = 1/3）
   E5:1  C5+E5:1.5  r:2   F#4:0.5   Bn4:1   Cx5:0.25（x = 重升）
@@ -36,6 +37,9 @@ def key_alter(fifths, step):
     return 0
 
 
+PART_NAMES = ['右手', '左手', '顶行']   # xml2json.py 按这个名字认声部
+
+
 class Bar:
     def __init__(self, n): self.n, self.hands = n, []
 
@@ -57,12 +61,12 @@ def parse(path):
             elif cmd == '@tempo': meta['tempos'][int(args[0]) if len(args) > 1 else 1] = float(args[-1])
             elif cmd == '@dyn': meta['dyns'][int(args[0])] = args[1]
             elif cmd == '@clef':
-                if len(args) != 3 or args[1] not in 'RL' or args[2] not in 'GF': raise SystemExit(f'{path}:{ln}: 写成 @clef 小节 L|R G|F')
-                meta['clefs'][(int(args[0]), 'RL'.index(args[1]))] = args[2]
+                if len(args) != 3 or args[1] not in ('R', 'L', 'T') or args[2] not in ('G', 'F'): raise SystemExit(f'{path}:{ln}: 写成 @clef 小节 L|R|T G|F')
+                meta['clefs'][(int(args[0]), 'RLT'.index(args[1]))] = args[2]
             else: raise SystemExit(f'{path}:{ln}: 不认识的指令 {cmd}')
             continue
         cols = [c.strip() for c in re.split(r'(?<!\|)\|(?!\|)', line)]   # 单个 | 分列，|| 是声部分隔
-        if len(cols) != 3: raise SystemExit(f'{path}:{ln}: 要写成 小节号 | 右手 | 左手')
+        if len(cols) not in (3, 4): raise SystemExit(f'{path}:{ln}: 要写成 小节号 | 右手 | 左手 [| 顶行]')
         b = Bar(int(cols[0]))
         if bars and b.n != bars[-1].n + 1: raise SystemExit(f'{path}:{ln}: 小节号不连续 ({bars[-1].n} -> {b.n})')
         b.hands = [[v.split() for v in h.split('||')] for h in cols[1:]]
@@ -113,17 +117,20 @@ def build(meta, bars):
     sc = stream.Score()
     sc.metadata = metadata.Metadata(title=meta['title'])
     sc.metadata.movementName = meta['title']
-    parts = [stream.Part(), stream.Part()]
-    parts[0].partName, parts[1].partName = '右手', '左手'
+    nh = max(len(b.hands) for b in bars)          # 2 = 钢琴两行；3 = 另有顶行
+    for b in bars:
+        while len(b.hands) < nh: b.hands.append([['R']])
+    parts = [stream.Part() for _ in range(nh)]
+    for p_, name in zip(parts, PART_NAMES): p_.partName = name
     errors = []
     pending_tie = {}   # (hand, voice) -> set(midi) 上一个事件要连过来的音
     carry_acc = {}     # (hand, voice) -> {(step,oct): alter} 连线跨小节时保持临时记号
     for b in bars:
         fifths = at(meta['keys'], b.n); ts = at(meta['times'], b.n)
         full = Fraction(4 * ts[0], ts[1])
-        for hi in (0, 1):
+        for hi in range(nh):
             m = stream.Measure(number=b.n)
-            cf = meta['clefs'].get((b.n, hi)) or ('GF'[hi] if b is bars[0] else None)
+            cf = meta['clefs'].get((b.n, hi)) or ('GFG'[hi] if b is bars[0] else None)
             if cf: m.append(clef.TrebleClef() if cf == 'G' else clef.BassClef())
             if b.n in meta['keys']: m.append(key.KeySignature(meta['keys'][b.n]))
             if b.n in meta['times']: m.append(meter.TimeSignature(f'{ts[0]}/{ts[1]}'))
@@ -133,7 +140,7 @@ def build(meta, bars):
             voices = b.hands[hi]
             evs_all = []
             for vi, toks in enumerate(voices):
-                where = f'第 {b.n} 小节 {"右左"[hi]}手 声部{vi + 1}（第 {b.ln} 行）'
+                where = f'第 {b.n} 小节 {PART_NAMES[hi]} 声部{vi + 1}（第 {b.ln} 行）'
                 accs = dict(carry_acc.pop((hi, vi), {}))
                 evs = events(toks, fifths, accs, where)
                 tot = sum((e[2] for e in evs if e[0] in 'nr'), Fraction(0))
@@ -183,7 +190,7 @@ def build(meta, bars):
                         else:
                             nxt_mid = {p[0] for p in nxt[1]}
                         both = {p[0] for p in ns} & nxt_mid
-                        if not both: errors.append(f'第 {b.n} 小节 {"右左"[hi]}手: 连线后面没有同样的音')
+                        if not both: errors.append(f'第 {b.n} 小节 {PART_NAMES[hi]}: 连线后面没有同样的音')
                         for nn in nlist:
                             if nn.pitch.midi in both:
                                 nn.tie = tie.Tie('continue' if nn.tie else 'start')
@@ -194,7 +201,7 @@ def build(meta, bars):
                 if cont is not m: containers.append(cont)
             for c in containers: m.insert(0, c)
             parts[hi].append(m)
-    for p in parts: sc.insert(0, p)
+    for p in parts[2:] + parts[:2]: sc.insert(0, p)   # 顶行排在最上面
     return sc, errors
 
 

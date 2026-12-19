@@ -5,6 +5,7 @@ const BLACK = new Set([1, 3, 6, 8, 10]);
 const COLORS = {
   R: { main: '#4aa3ff', dim: 'rgba(74,163,255,0.22)', key: '#7fc0ff', keyDim: '#c9e3ff' },
   L: { main: '#ffa040', dim: 'rgba(255,160,64,0.22)', key: '#ffbf7f', keyDim: '#ffe3c6' },
+  M: { main: '#ff7eb6', dim: 'rgba(255,126,182,0.22)', key: '#ff9fc9', keyDim: '#ffd3e6' },   // 顶行旋律（不练）
 };
 const HIT = '#43d17a', MISS = '#ff4d5e', PENDING = '#ffe066', SOFT = '#e8c547', LOUD = '#b36bff';
 let app, cv, g, W = 0, H = 0, dpr = 1;
@@ -34,7 +35,8 @@ function layout() {
 
 function setRange(song) {
   let mn = 127, mx = 0;
-  for (const n of song.notes) { mn = Math.min(mn, n.p); mx = Math.max(mx, n.p); }
+  const hands = song.notes.filter(n => n.h !== 'M');   // 键盘只按两只手的音域排，顶行超出的音只出声不画
+  for (const n of hands.length ? hands : song.notes) { mn = Math.min(mn, n.p); mx = Math.max(mx, n.p); }
   lo = mn - 1; while (isBlack(lo) || lo % 12 !== 9 && lo % 12 !== 0) lo--;   // 从 A 或 C 开始
   hi = mx + 1; while (isBlack(hi) || hi % 12 !== 0 && hi % 12 !== 7) hi++;   // 到 G 或 C 结束
   layout();

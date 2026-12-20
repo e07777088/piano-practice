@@ -12,6 +12,8 @@ import clock from './modules/clock.js';
 import wait from './modules/wait.js';
 import audio from './modules/audio.js';
 import input from './modules/input.js';
+import rainbow from './modules/rainbow.js';
+import fx from './modules/fx.js';
 import render from './modules/render.js';
 import score from './modules/score.js';
 import metronome from './modules/metronome.js';
@@ -20,7 +22,7 @@ import recorder from './modules/recorder.js';
 import practiceReport from './modules/report.js';
 import ui from './modules/ui.js';
 
-const MODULES = [settings, song, clock, wait, audio, metronome, input, mic, recorder, practiceReport, render, score, ui];
+const MODULES = [settings, song, clock, wait, audio, metronome, input, mic, recorder, practiceReport, rainbow, fx, render, score, ui];
 
 // 消息总线：模块之间不直接互相依赖，用事件通知
 const handlers = new Map();

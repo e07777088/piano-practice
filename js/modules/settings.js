@@ -8,6 +8,8 @@ const DEFAULTS = {
   wait: false,         // 等待模式
   demo: true,          // 播放练习手的示范声音（等待模式下自动关闭示范）
   other: true,         // 播放另一只手
+  fx: 'full',          // 特效：'off' | 'simple' | 'full'
+  rainbow: true,       // 彩虹音符（特效关掉时不起作用）
   labels: 'jianpu',    // 'jianpu' | 'name' | 'none'
   fall: 3,             // 音符从顶部落到琴键要几秒（原速）
   vol: 0.8,

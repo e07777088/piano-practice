@@ -72,6 +72,8 @@ const mod = {
     const S = app.settings, clock = app.mod.clock, wait = app.mod.wait, t = clock.t;
     const pps = hitY / S.fall;
     const yOf = tt => hitY - (tt - t) * pps;
+    const tOf = y => t + (hitY - y) / pps;
+    const rb = app.mod.rainbow;   // 彩虹音符：rb.hue() 返回 null 表示没开，用手的颜色
     if (!app.mod.fx?.background(g, W, H, hitY, now)) { g.fillStyle = '#14161c'; g.fillRect(0, 0, W, H); }
 
     // 黑键位置的竖向浅色条，帮助对位
@@ -137,12 +139,13 @@ const mod = {
       if (isHit && app.mod.report) { const d = app.mod.report.devOf(n.i); if (d != null) hitColor = d < -12 ? SOFT : d > 12 ? LOUD : HIT; }
       rr(x, top, w, Math.max(4, bot - top), Math.min(6, w / 3));
       if (!practiced) {
-        g.fillStyle = c.dim; g.fill();
-        g.strokeStyle = c.main; g.globalAlpha = 0.45; g.lineWidth = 1; g.stroke(); g.globalAlpha = 1;
+        const hu = rb?.hue(n, n.t);
+        g.fillStyle = hu == null ? c.dim : `hsla(${hu.toFixed(1)},80%,62%,0.22)`; g.fill();
+        g.strokeStyle = hu == null ? c.main : `hsl(${hu.toFixed(1)},90%,66%)`; g.globalAlpha = 0.45; g.lineWidth = 1; g.stroke(); g.globalAlpha = 1;
       } else {
         const fill = isHit ? hitColor : c.main;
         const alpha = n.g ? 0.6 : 0.45 + 0.55 * Math.max(0, Math.min(1, (n.v - 35) / 60));   // 越强越亮
-        if (!app.mod.fx?.note(g, x, top, w, Math.max(4, bot - top), fill, alpha, n.v)) { g.fillStyle = fill; g.globalAlpha = alpha; g.fill(); g.globalAlpha = 1; }
+        if (!app.mod.fx?.note(g, x, top, w, Math.max(4, bot - top), fill, alpha, n, isHit, tOf(bot), tOf(top))) { g.fillStyle = fill; g.globalAlpha = alpha; g.fill(); g.globalAlpha = 1; }
         if (n.m) { g.strokeStyle = 'rgba(255,255,255,0.85)'; g.lineWidth = 2; g.stroke(); }
         if (isMissed) { g.strokeStyle = MISS; g.lineWidth = 3; g.stroke(); }
         if (isSkipped && !isHit) { g.setLineDash([4, 3]); g.strokeStyle = 'rgba(200,200,210,0.8)'; g.lineWidth = 2; g.stroke(); g.setLineDash([]); }
@@ -155,7 +158,8 @@ const mod = {
         g.font = `bold ${fs}px system-ui, sans-serif`;
         const tw = g.measureText(lab).width;
         if (tw > w - 2) { fs = Math.max(8, fs * (w - 2) / tw); g.font = `bold ${fs}px system-ui, sans-serif`; }
-        g.fillStyle = '#0b1220';
+        const lh = rb?.hue(n, Math.max(n.t, t));   // 彩虹音符里蓝紫色比较深，字改成白色
+        g.fillStyle = lh != null && lh > 222 && lh < 300 ? '#ffffff' : '#0b1220';
         const ty = Math.min(bot - fs * 0.75, hitY - fs * 0.75);
         g.fillText(lab, x + w / 2, ty);
         if (S.labels === 'jianpu' || S.labels === 'movable') {
@@ -180,7 +184,11 @@ const mod = {
       if (f && f.until > now) return f.color;
       if (held.has(p)) return '#9aa0ad';
       const s = sounding.get(p);
-      if (s) return s.practiced ? COLORS[s.n.h].key : COLORS[s.n.h].keyDim;
+      if (s) {
+        const hu = rb?.hue(s.n, t);
+        if (hu != null) return s.practiced ? `hsl(${hu.toFixed(1)},85%,72%)` : `hsl(${hu.toFixed(1)},60%,88%)`;
+        return s.practiced ? COLORS[s.n.h].key : COLORS[s.n.h].keyDim;
+      }
       return base;
     };
     for (const p of whites) {

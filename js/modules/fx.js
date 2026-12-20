@@ -1,6 +1,6 @@
 // 特效子系统：音游风格的画面效果（只管“好看”，不影响判定和声音）
 // 档位 settings.fx：'off' 关 | 'simple' 简单 | 'full' 全部
-//   简单：音符立体感、落线爆点、彩虹琴键光柱、判定线光带跟节拍
+//   简单：音符立体感、落线爆点、琴键光柱、判定线光带跟节拍（颜色跟着音符走，开了彩虹音符就是彩虹色）
 //   全部：再加 音符发光、长音冒光点、背景渐变 + 飘落光点 + 小节第一拍背景闪
 // render.js 在几个固定位置调用这里：background() 画背景，under() 画音符后面的光柱，note() 画音符本体，overlay() 画判定线、光环和火花。
 // 所有动画都用帧循环传进来的 now（毫秒），不自己读系统时间，录视频时可以逐帧推进。
@@ -14,18 +14,23 @@ let app;
 // '#4aa3ff' -> [74,163,255]
 const rgb = hex => [1, 3, 5].map(i => parseInt(hex.slice(i, i + 2), 16));
 const lift = (c, k) => c.map(v => Math.round(v + (255 - v) * k));   // 往白色调 k
-const mix = (c, k) => `rgb(${lift(c, k).join(',')})`;
 const rgba = (c, a) => `rgba(${c[0]},${c[1]},${c[2]},${a})`;
-const HOME = { R: 211, L: 31, M: 333 };   // 彩虹光柱的家色（色相°）：右手蓝、左手橙（相差 180°）、顶行粉
 const handColor = h => rgb((app.mod.render.colors[h] || app.mod.render.colors.R).main);   // 两只手的颜色跟 render.js 一致
+function hsl2rgb(h, s, l) {
+  const k = n => (n + h / 30) % 12, a = s * Math.min(l, 1 - l);
+  return [0, 8, 4].map(n => Math.round(255 * (l - a * Math.max(-1, Math.min(k(n) - 3, 9 - k(n), 1)))));
+}
+// 音符在曲内时间 t 的颜色 [r,g,b]：开了彩虹音符用彩虹色，否则用手的颜色
+function colorAt(n, t) {
+  const hu = app.mod.rainbow?.hue(n, t);
+  return hu == null ? handColor(n.h) : hsl2rgb(hu, 0.88, 0.6);
+}
 
 const mod = {
   name: 'fx',
   parts: [],       // 粒子 {x, y, vx, vy, born, life, size, c}
   rings: [],       // 爆点光环 {p, born, c, k}
   beams: [],       // 琴键光柱 {p, born, c, k}
-  phase: 0,        // 彩虹光柱的流动相位（0~1 一圈）
-  dens: 0,         // 当前音符密度（每秒几个音，平滑过）
   lastT: null,     // 上一帧的曲内时间，用来找“这一帧刚落到线上的音符”
   lastNow: 0,
   stars: [],
@@ -35,7 +40,7 @@ const mod = {
     app.bus.on('song:loaded', () => { this.lastT = null; this.parts = []; this.rings = []; this.beams = []; });
     app.bus.on('input:on', e => {   // 触屏 / 电脑键盘按下也打一道光柱（麦克风识别的不加）
       if (e.src === 'mic' || !this.level()) return;
-      this.beams.push({ p: e.p, h: 'R', born: this.lastNow, k: 0.7 });
+      this.beams.push({ p: e.p, born: this.lastNow, c: [200, 210, 230], k: 0.7 });
     });
     for (let i = 0; i < 70; i++) this.stars.push({ x: Math.random(), y: Math.random(), v: 0.006 + Math.random() * 0.018, a: 0.12 + Math.random() * 0.3, s: Math.random() < 0.2 ? 2 : 1.2 });
   },
@@ -46,12 +51,6 @@ const mod = {
     this.lastNow = now;
     const song = app.mod.song.cur, t = app.mod.clock.t;
     if (!song || !this.level()) { this.lastT = t; return; }
-    if (app.mod.clock.playing) {   // 彩虹流动：前后各 1.5 秒（真实时间）里有多少个音 -> 每秒几个音 -> 流速
-      const w = 1.5 * app.settings.speed, notes = song.notes;
-      const target = (lowerBound(notes, t + w) - lowerBound(notes, t - w)) / 3;
-      this.dens += (target - this.dens) * Math.min(1, dt * 1.5);
-      this.phase = (this.phase + dt * Math.min(1.2, 0.12 + this.dens * 0.06)) % 1;
-    }
     const prev = this.lastT; this.lastT = t;
     if (prev == null || t <= prev || t - prev > 0.5) return;
     const notes = song.notes, S = app.settings;
@@ -59,10 +58,10 @@ const mod = {
       const n = notes[i];
       const practiced = app.mod.settings.isPracticed(n);
       if (!practiced && !S.other) continue;          // 伴奏没开就不出声，也不出特效
-      const c = handColor(n.h);
+      const c = colorAt(n, n.t);
       const k = (practiced ? 1 : 0.45) * (0.6 + 0.4 * Math.max(0, Math.min(1, ((n.v ?? 70) - 35) / 60)));
       this.rings.push({ p: n.p, born: now, c, k });
-      this.beams.push({ p: n.p, h: n.h, born: now, k });
+      this.beams.push({ p: n.p, born: now, c, k });
       if (practiced) this.sparks(n.p, c, k, now, 10);
     }
   },
@@ -113,18 +112,29 @@ const mod = {
   },
 
   // 音符本体（路径已经由 render 画好）。返回 false 表示用原来的画法
-  note(g, x, top, w, h, color, alpha, v) {
+  // color = 原来的颜色（手的颜色，弹中时是绿色等）；tBot / tTop = 音符露出部分下沿 / 上沿对应的曲内时间
+  note(g, x, top, w, h, color, alpha, n, keepColor, tBot, tTop) {
     const L = this.level();
     if (!L) return false;
-    const c = rgb(color);
-    if (L >= 2) {   // 发光：越强的音光越亮
-      const k = 0.5 + 0.5 * Math.max(0, Math.min(1, ((v ?? 70) - 35) / 60));
-      g.strokeStyle = rgba(c, 0.13 * k); g.lineWidth = 12; g.stroke();
-      g.strokeStyle = rgba(c, 0.28 * k); g.lineWidth = 6; g.stroke();
+    const hb = keepColor ? null : app.mod.rainbow?.hue(n, tBot);
+    let fill, glow;
+    if (hb == null) { fill = color; glow = rgb(color); }
+    else {          // 彩虹：从下沿到上沿按时间渐变，长音能看到一段彩虹
+      const ht = app.mod.rainbow.hue(n, tTop);
+      const d = ((ht - hb + 540) % 360) - 180;              // 走短的那边
+      fill = g.createLinearGradient(0, top + h, 0, top);
+      for (let i = 0; i <= 3; i++) fill.addColorStop(i / 3, `hsl(${(hb + d * i / 3).toFixed(1)},88%,60%)`);
+      glow = hsl2rgb(hb, 0.88, 0.6);
     }
-    const gr = g.createLinearGradient(0, top, 0, top + h);   // 上浅下深
-    gr.addColorStop(0, mix(c, 0.45)); gr.addColorStop(Math.min(0.5, 14 / h), mix(c, 0.12)); gr.addColorStop(1, color);
-    g.globalAlpha = alpha; g.fillStyle = gr; g.fill();
+    if (L >= 2) {   // 发光：越强的音光越亮
+      const k = 0.5 + 0.5 * Math.max(0, Math.min(1, ((n.v ?? 70) - 35) / 60));
+      g.strokeStyle = rgba(glow, 0.13 * k); g.lineWidth = 12; g.stroke();
+      g.strokeStyle = rgba(glow, 0.28 * k); g.lineWidth = 6; g.stroke();
+    }
+    g.globalAlpha = alpha; g.fillStyle = fill; g.fill();
+    const sh = g.createLinearGradient(0, top, 0, top + Math.min(h, 16));   // 立体感：顶上浅、往下渐深
+    sh.addColorStop(0, 'rgba(255,255,255,0.4)'); sh.addColorStop(1, 'rgba(255,255,255,0)');
+    g.fillStyle = sh; g.fill();
     g.globalAlpha = Math.min(1, alpha + 0.2);                // 顶上一道高光
     g.fillStyle = 'rgba(255,255,255,0.55)';
     g.fillRect(x + 3, top + 1.5, Math.max(0, w - 6), Math.min(2, h / 3));
@@ -132,31 +142,18 @@ const mod = {
     return true;
   },
 
-  // 琴键光柱（画在音符后面，不挡音符上的字）：落线那一刻打上去，0.55 秒淡掉
-  // 彩虹渐变：每只手有自己的“家”色（右手蓝、左手橙，正好在色环两对面），
-  // 光柱从下到上在家色 ±60° 之间来回渐变，并且一直往上流动；两只手用同一个流动相位，
-  // 所以同一高度上左右手的颜色永远相差 180°（对比最强）。流动速度跟着音符密度走。
+  // 琴键光柱（画在音符后面，不挡音符上的字）：落线那一刻打上去，0.55 秒淡掉，颜色跟音符一样
   under(g, hitY, keyX, now) {
     if (!this.level()) return;
-    const beamH = hitY * 0.5;
+    const beamH = hitY * 0.45;
     this.beams = this.beams.filter(b => now - b.born < BEAM_MS);
-    if (!this.beams.length) return;
-    const grads = {};
-    const grad = h => grads[h] || (grads[h] = (() => {
-      const gr = g.createLinearGradient(0, hitY - beamH, 0, hitY);
-      for (let i = 0; i <= 10; i++) {
-        const f = i / 10;                                     // 0 = 顶，1 = 底（琴键处）
-        const hue = HOME[h] + 60 * Math.sin(2 * Math.PI * (f * 0.8 + this.phase));
-        gr.addColorStop(f, `hsla(${hue.toFixed(1)},95%,62%,${(0.9 * f ** 0.8).toFixed(3)})`);
-      }
-      return gr;
-    })());
     g.save(); g.globalCompositeOperation = 'lighter';
     for (const b of this.beams) {
       const key = keyX.get(b.p); if (!key) continue;
-      g.globalAlpha = Math.max(0, (1 - (now - b.born) / BEAM_MS) * b.k);
-      g.fillStyle = grad(HOME[b.h] != null ? b.h : 'R');
-      g.fillRect(key.x + 1, hitY - beamH, key.w - 2, beamH);
+      const a = Math.max(0, (1 - (now - b.born) / BEAM_MS) * b.k);
+      const gr = g.createLinearGradient(0, hitY - beamH, 0, hitY);
+      gr.addColorStop(0, rgba(b.c, 0)); gr.addColorStop(1, rgba(b.c, 0.6 * a));
+      g.fillStyle = gr; g.fillRect(key.x + 1, hitY - beamH, key.w - 2, beamH);
     }
     g.restore();
   },
@@ -183,7 +180,7 @@ const mod = {
         if (!s.practiced) continue;
         const left = (s.n.t + s.n.d - app.mod.clock.t) / app.settings.speed;
         if (left < 0.3 || app.mod.clock.t - s.n.t < 0.05) continue;
-        if (Math.random() < dt * 22) this.sparks(p, handColor(s.n.h), 0.6, now, 2, 0.55);
+        if (Math.random() < dt * 22) this.sparks(p, colorAt(s.n, app.mod.clock.t), 0.6, now, 2, 0.55);
       }
     }
 
